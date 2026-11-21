@@ -26,12 +26,12 @@ input[type=range]{flex:1;padding:0;min-width:80px}
 <div class="row">
 <input type="file" id="f" accept="video/*,audio/*" style="max-width:150px">
 <button id="pp">▶/❚❚</button>
-<button data-n="-0.05">−0.05</button><button data-n="0.05">+0.05</button>
+<button data-n="-0.05">−0.05</button><button data-n="0.05">+0.05</button><button id="tg">⚙</button>
 <span id="tm">0.00</span>
 <select id="rt"><option>0.25</option><option>0.5</option><option selected>1</option><option>1.5</option></select>
 </div>
 <div class="row"><input type="range" id="sk" min="0" max="1" step="0.01" value="0"></div>
-<div class="row">
+<div id="pn"><div class="row">
 Чарт <select id="cs" style="max-width:110px"></select>
 <input id="nm" style="width:100px" placeholder="название">
 <button id="nw">Новый</button><button id="op">Открыть чарт</button><input type="file" id="of" hidden><button id="sv">Сохранить</button><select id="fm"><option value="psych">Psych 0.7.3</option><option value="vs">V-Slice</option><option value="cne">Codename</option></select><select id="df"><option value="">normal</option><option value="-easy">easy</option><option value="-hard">hard</option></select><button id="sf">В Download</button><span id="st"></span>
@@ -46,7 +46,9 @@ Zoom <input type="range" id="zm" min="80" max="500" value="220" style="max-width
 <div class="row">
 Хвост выбранной <input type="number" id="ts" value="0" step="50">
 <button data-s="-100">−100</button><button data-s="100">+100</button><button id="tc">до курсора</button><button id="dl">Удалить ноту</button>
-</div>
+</div></div>
+<div class="row">Тип нот <input id="nt" list="ntl" placeholder="напр. GF Sing" style="width:130px"><datalist id="ntl"></datalist><button id="at">Применить к выделенным</button></div>
+<div class="row"><button id="sm">Выделение: выкл</button><button id="ma">[ начало</button><button id="mb">] конец</button><button id="cp">Копия</button><button id="ps">Вставить</button><button id="sd">Сторона⇄</button><button id="dd">Удалить</button><button id="sc">Снять</button></div>
 <div id="io"><textarea id="ta" placeholder="Вставь JSON чарта и нажми Import"></textarea>
 <div class="row"><button id="ex">Export</button><button id="im">Import</button><button id="cl">Очистить чарт</button><button id="dc">Удалить чарт</button></div><div class="row"><button id="ba">Копия всех чартов</button><button id="br">Вернуть из копии</button></div></div>
 <canvas id="c"></canvas>
@@ -56,17 +58,18 @@ Zoom <input type="range" id="zm" min="80" max="500" value="220" style="max-width
 const $=i=>document.getElementById(i),v=$('v'),c=$('c'),x=c.getContext('2d');
 const COL=['#c24b99','#00ffff','#12fa05','#f9393f'];
 let notes=[],charts={},curName='',sel=null,pps=220,PY=70,W=0,H=0,drag=null;
+const selSet=new Set();let marks={a:null,b:null},clip=[],selMode=false;
 const bpm=()=>+$('bpm').value||150;
 const cur=()=>v.currentTime||0;
 const exact=()=>$('sn').value=='0';
 function step(){const s=$('sn').value,b=60/bpm();return s=='b4'?b/4:s=='b2'?b/2:s=='b1'?b:(+s||0.05)}
 function snapMs(sec){if(exact())return Math.round(sec*1000);const st=step();return Math.round(Math.round(sec/st)*st*1000)}
 // --- charts storage ---
-function save(){charts[curName]={bpm:bpm(),notes,meta:(charts[curName]||{}).meta,x:(charts[curName]||{}).x};try{localStorage.setItem('ch_all',JSON.stringify(charts));localStorage.setItem('ch_cur',curName);if(localStorage.getItem('ch_cur')!==curName)throw 0;$('st').textContent='✓'}catch(e){$('st').textContent='⚠ память выключена (DOM Storage)'}
+function save(){refreshTypes();charts[curName]={bpm:bpm(),notes,meta:(charts[curName]||{}).meta,x:(charts[curName]||{}).x};try{localStorage.setItem('ch_all',JSON.stringify(charts));localStorage.setItem('ch_cur',curName);if(localStorage.getItem('ch_cur')!==curName)throw 0;$('st').textContent='✓'}catch(e){$('st').textContent='⚠ память выключена (DOM Storage)'}
  if(window.Android&&Android.save){clearTimeout(window._ft);window._ft=setTimeout(()=>toFile(false),800)}}
 function fillSel(){const s=$('cs');s.innerHTML='';Object.keys(charts).forEach(k=>{const o=document.createElement('option');o.textContent=k;o.selected=k==curName;s.appendChild(o)})}
 function syncTs(){$('ts').value=sel?sel.s:0}
-function apply(){const ch=charts[curName];notes=ch.notes;$('bpm').value=ch.bpm;sel=null;syncTs();$('nm').value=curName;fillSel()}
+function apply(){const ch=charts[curName];notes=ch.notes;selSet.clear();marks={a:null,b:null};selInfo();refreshTypes();$('bpm').value=ch.bpm;sel=null;syncTs();$('nm').value=curName;fillSel()}
 function load(){try{charts=JSON.parse(localStorage.getItem('ch_all')||'{}');curName=localStorage.getItem('ch_cur')||''}catch(e){charts={};$('st').textContent='⚠ память выключена (DOM Storage)'}
  if(!charts[curName])curName=Object.keys(charts)[0]||'chart1';
  if(!charts[curName])charts[curName]={bpm:150,notes:[]};apply()}
@@ -95,7 +98,7 @@ $('br').onclick=()=>{try{const j=JSON.parse($('ta').value);if(!j.psychBackup)thr
 function addNote(ms,l,s){ms=Math.max(0,ms);
  const i=notes.findIndex(n=>Math.abs(n.t-ms)<2&&n.l==l);
  if(i>=0){if(sel===notes[i])sel=null;notes.splice(i,1)}
- else{const n={t:ms,l:l,s:s!=null?s:Math.max(0,+$('su').value||0)};notes.push(n);sel=n}
+ else{const n={t:ms,l:l,s:s!=null?s:Math.max(0,+$('su').value||0)};const kk=ntVal();if(kk)n.k=kk;notes.push(n);sel=n}
  syncTs();save()}
 for(let l=0;l<8;l++){const b=document.createElement('button');let t0=0;
  b.textContent=['←','↓','↑','→'][l%4];b.style.borderBottom='4px solid '+COL[l%4];b.style.opacity=l<4?1:.8;
@@ -105,7 +108,36 @@ for(let l=0;l<8;l++){const b=document.createElement('button');let t0=0;
 document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{if(sel){sel.s=Math.max(0,sel.s+ +b.dataset.s);syncTs();save()}});
 $('ts').onchange=()=>{if(sel){sel.s=Math.max(0,+$('ts').value||0);save()}};
 $('tc').onclick=()=>{if(sel){sel.s=Math.max(0,Math.round(cur()*1000)-sel.t);syncTs();save()}};
-$('dl').onclick=()=>{if(sel){notes.splice(notes.indexOf(sel),1);sel=null;syncTs();save()}};
+$('dl').onclick=()=>{if(sel){notes.splice(notes.indexOf(sel),1);selSet.delete(sel);sel=null;syncTs();save()}};
+
+// --- типы нот, выделение, копирование ---
+const ntVal=()=>$('nt').value.trim()||undefined;
+const abbr=k=>String(k).split(/\s+/).map(w=>w[0]||'').join('').slice(0,3).toUpperCase();
+function refreshTypes(){const st=new Set(['GF Sing','Alt Animation','Hey!','Hurt Note','No Animation']);notes.forEach(n=>{if(n.k)st.add(n.k)});
+ const d=$('ntl');d.innerHTML='';st.forEach(v=>{const o=document.createElement('option');o.value=v;d.appendChild(o)})}
+function selInfo(){$('sm').textContent='Выделение: '+(selMode?'вкл':'выкл')+(selSet.size?' ('+selSet.size+')':'')}
+function toggleSel(n){selSet.has(n)?selSet.delete(n):selSet.add(n);selInfo()}
+function targets(){const a=[...selSet].filter(n=>notes.indexOf(n)>=0);return a.length?a:(sel&&notes.indexOf(sel)>=0?[sel]:[])}
+function rangeSel(){if(marks.a==null||marks.b==null)return;const lo=Math.min(marks.a,marks.b),hi=Math.max(marks.a,marks.b);
+ selSet.clear();notes.forEach(n=>{if(n.t>=lo&&n.t<=hi)selSet.add(n)});selInfo();toast('Выделено нот: '+selSet.size)}
+$('tg').onclick=()=>{const p=$('pn');p.style.display=p.style.display=='none'?'':'none';resize()};
+$('sm').onclick=()=>{selMode=!selMode;selInfo()};
+$('ma').onclick=()=>{marks.a=Math.round(cur()*1000);marks.b==null?toast('[ поставлена'):rangeSel()};
+$('mb').onclick=()=>{marks.b=Math.round(cur()*1000);marks.a==null?toast('] поставлена'):rangeSel()};
+$('sc').onclick=()=>{selSet.clear();marks={a:null,b:null};selInfo()};
+$('cp').onclick=()=>{const tg=targets();if(!tg.length){toast('Нет выделенных нот');return}
+ let base=Math.min.apply(null,tg.map(n=>n.t));
+ if(marks.a!=null&&marks.b!=null){const lo=Math.min(marks.a,marks.b),hi=Math.max(marks.a,marks.b);if(tg.every(n=>n.t>=lo&&n.t<=hi))base=lo}
+ clip=tg.map(n=>({dt:n.t-base,l:n.l,s:n.s,k:n.k}));toast('📋 Скопировано нот: '+clip.length)};
+$('ps').onclick=()=>{if(!clip.length){toast('Буфер пуст');return}
+ const base=snapMs(cur()),made=[];
+ clip.forEach(c=>{const t=base+c.dt;if(t<0||notes.some(n=>n.l==c.l&&Math.abs(n.t-t)<2))return;const n={t:t,l:c.l,s:c.s};if(c.k)n.k=c.k;notes.push(n);made.push(n)});
+ selSet.clear();made.forEach(n=>selSet.add(n));selInfo();save();toast('📌 Вставлено нот: '+made.length)};
+$('sd').onclick=()=>{const tg=targets();tg.forEach(n=>n.l=(n.l+4)%8);if(tg.length){save();toast('⇄ Сторона изменена: '+tg.length)}};
+$('dd').onclick=()=>{const tg=targets();if(!tg.length)return;if(tg.length>5&&!confirm('Удалить нот: '+tg.length+'?'))return;
+ tg.forEach(n=>{notes.splice(notes.indexOf(n),1);selSet.delete(n)});sel=null;syncTs();selInfo();save();toast('🗑 Удалено: '+tg.length)};
+$('at').onclick=()=>{const tg=targets();if(!tg.length){toast('Нет выделенных нот');return}const k=ntVal();
+ tg.forEach(n=>{if(k)n.k=k;else delete n.k});save();toast(k?'Тип «'+k+'» применён: '+tg.length:'Тип убран: '+tg.length)};
 // --- controls ---
 $('f').onchange=e=>{const f=e.target.files[0];if(f)v.src=URL.createObjectURL(f)};
 v.onclick=()=>v.paused?v.play():v.pause();
@@ -124,7 +156,8 @@ c.onpointermove=e=>{if(!drag)return;const dy=e.clientY-drag.y;if(Math.abs(dy)>8)
 c.onpointerup=e=>{if(drag&&!drag.m){const r=c.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
  const l=Math.min(7,Math.floor(px/(W/8))),t=cur();
  const hit=notes.find(n=>{if(n.l!=l)return false;const y=PY+(n.t/1000-t)*pps;return py>=y-16&&py<=y+Math.max(16,n.s/1000*pps)});
- if(hit){sel=hit;syncTs()}
+ if(selMode){if(hit)toggleSel(hit)}
+ else if(hit){sel=hit;syncTs()}
  else addNote(exact()?Math.round(t*1000):snapMs(t+(py-PY)/pps),l)}
  drag=null};
 // --- export/import (Psych Engine) ---
@@ -174,7 +207,7 @@ function kindOf(j){const s=j.song||j;
  if(j.format)return 'v1';
  if(s&&Array.isArray(s.notes)&&!(s.notes[0]&&s.notes[0].t!==undefined))return 'psych';
  return 'bad'}
-function setNotes(a){notes.length=0;a.forEach(n=>notes.push(n));sel=null;syncTs()}
+function setNotes(a){notes.length=0;a.forEach(n=>notes.push(n));sel=null;selSet.clear();syncTs()}
 function importAny(txt){
  const j=JSON.parse(txt),k=kindOf(j);if(k=='bad'||k=='v1')throw k;
  const c=charts[curName];c.meta=c.meta||{};c.x=c.x||{};const m=c.meta,x=c.x;let res='';
@@ -212,11 +245,14 @@ function draw(){
   x.strokeStyle=beat?'#5a5470':'#2c2839';x.lineWidth=1;x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();
   if(beat){x.fillStyle='#7d759a';x.font='10px sans-serif';x.fillText(s.toFixed(2),2,y-2)}}
  x.strokeStyle='#8a82a8';x.lineWidth=2;x.beginPath();x.moveTo(W/2,0);x.lineTo(W/2,H);x.stroke();
+ if(marks.a!=null||marks.b!=null){x.save();x.setLineDash([6,4]);x.lineWidth=2;
+  [['a','['],['b',']']].forEach(z=>{if(marks[z[0]]==null)return;const y=PY+(marks[z[0]]/1000-t)*pps;x.strokeStyle='#ffe14d';x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();x.fillStyle='#ffe14d';x.font='bold 12px sans-serif';x.fillText(z[1],W-14,y-3)});
+  if(marks.a!=null&&marks.b!=null){x.globalAlpha=.08;x.fillStyle='#ffe14d';const y1=PY+(marks.a/1000-t)*pps,y2=PY+(marks.b/1000-t)*pps;x.fillRect(0,Math.min(y1,y2),W,Math.abs(y2-y1));x.globalAlpha=1}x.restore()}
  for(const n of notes){const y=PY+(n.t/1000-t)*pps,sy=n.s/1000*pps;if(y>H+20||y+sy<-20)continue;
   const cx=n.l*lw+lw/2,col=COL[n.l%4],r=Math.min(lw*.38,16);
   if(n.s>0){x.fillStyle=col;x.globalAlpha=.6;x.fillRect(cx-5,y,10,sy);x.globalAlpha=1;x.fillRect(cx-8,y+sy-3,16,6)}
-  x.fillStyle=col;x.strokeStyle=n===sel?'#fff':'#000';x.lineWidth=n===sel?3:2;
-  x.beginPath();x.roundRect(cx-r,y-r*.7,r*2,r*1.4,5);x.fill();x.stroke()}
+  x.fillStyle=col;const ins=selSet.has(n);x.strokeStyle=ins?'#ffe14d':n===sel?'#fff':'#000';x.lineWidth=(ins||n===sel)?3:2;
+  x.beginPath();x.roundRect(cx-r,y-r*.7,r*2,r*1.4,5);x.fill();x.stroke();if(n.k){x.fillStyle='#000';x.font='bold 10px sans-serif';x.textAlign='center';x.fillText(abbr(n.k),cx,y+3);x.textAlign='left'}}
  x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.moveTo(0,PY);x.lineTo(W,PY);x.stroke();
  x.fillStyle='#b565ff';x.font='bold 11px sans-serif';x.fillText('BF',4,PY-8);x.fillText('OPP',W/2+4,PY-8);
  $('tm').textContent=t.toFixed(3)+' с';
