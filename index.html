@@ -50,7 +50,7 @@ Zoom <input type="range" id="zm" min="80" max="500" value="220" style="max-width
 <div class="row">Тип нот <input id="nt" list="ntl" placeholder="напр. GF Sing" style="width:130px"><datalist id="ntl"></datalist><button id="at">Применить к выделенным</button></div>
 <div class="row"><button id="sm">Выделение: выкл</button><button id="ma">[ начало</button><button id="mb">] конец</button><button id="cp">Копия</button><button id="ps">Вставить</button><button id="sd">Сторона⇄</button><button id="dd">Удалить</button><button id="sc">Снять</button></div>
 <div id="io"><textarea id="ta" placeholder="Вставь JSON чарта и нажми Import"></textarea>
-<div class="row"><button id="ex">Export</button><button id="im">Import</button><button id="cl">Очистить чарт</button><button id="dc">Удалить чарт</button></div><div class="row"><button id="ba">Копия всех чартов</button><button id="br">Вернуть из копии</button></div></div>
+<div class="row"><button id="ex">Export</button><button id="im">Import</button><button id="cl">Очистить чарт</button><button id="dc">Удалить чарт</button><button id="da">Очистить список чартов</button></div><div class="row"><button id="ba">Копия всех чартов</button><button id="br">Вернуть из копии</button></div></div>
 <canvas id="c"></canvas>
 <div class="row ln" id="lb"></div>
 <div id="tt"></div>
@@ -92,6 +92,8 @@ $('of').onchange=()=>{const f=$('of').files[0];if(!f)return;const fr=new FileRea
  fr.readAsText(f);$('of').value=''};
 $('dc').onclick=()=>{if(!confirm('Удалить чарт «'+curName+'»?'))return;delete charts[curName];curName=Object.keys(charts)[0]||'chart1';if(!charts[curName])charts[curName]={bpm:150,notes:[]};apply();save()};
 $('bpm').onchange=save;
+$('da').onclick=()=>{if(!confirm('Удалить ВСЕ чарты из списка ('+Object.keys(charts).length+')? Файлы в Download не удалятся.'))return;
+ charts={};curName='chart1';charts[curName]={bpm:150,notes:[]};apply();save();toast('🗑 Список чартов очищен')};
 $('ba').onclick=()=>{save();$('ta').value=JSON.stringify({psychBackup:charts});$('ta').select();try{document.execCommand('copy')}catch(e){}};
 $('br').onclick=()=>{try{const j=JSON.parse($('ta').value);if(!j.psychBackup)throw 0;Object.assign(charts,j.psychBackup);apply();save()}catch(e){alert('Это не копия чартов')}};
 // --- notes ---
@@ -194,9 +196,9 @@ function cneMetaJson(){const x=exX().cneMeta||{},m=exM(),dn=diffName();
  return JSON.stringify(o,null,4)}
 function toFile(manual){const base=curName.replace(/[\\\/:*?"<>|]+/g,'_'),f=$('fm').value,dn=diffName();
  const files=f=='vs'?[[base+'-chart.json',vsJson()],[base+'-metadata.json',vsMetaJson()]]:f=='cne'?[[base+'-'+dn+'.json',cneJson()],[base+'-meta.json',cneMetaJson()]]:[[base+$('df').value+'.json',psychJson()]];
- if(window.Android&&Android.save){let bad='';const ok=[];files.forEach(a=>{const r=String(Android.save(a[0],a[1]));if(r.indexOf('ERR')==0)bad=r;else ok.push(a[0])});
-  $('st').textContent=bad?'⚠ '+bad:'📁 '+ok.join(', ');
-  if(manual||bad)toast(bad?'⚠ Ошибка: '+bad:'✅ Сохранено в Download: '+ok.join(', '))}
+ if(window.Android&&Android.save){let bad='',dir='';const ok=[];files.forEach(a=>{const r=String(Android.save(a[0],a[1]));if(r.indexOf('ERR')==0)bad=r;else{ok.push(a[0]);dir=r.replace(/[^\/]*$/,'')}});
+  $('st').textContent=bad?'⚠ '+bad:'📁 '+dir+ok.join(', ');
+  if(manual||bad)toast(bad?'⚠ Ошибка: '+bad:'✅ Сохранено в '+dir+': '+ok.join(', '))}
  else if(manual){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([files[0][1]],{type:'application/json'}));a.download=files[0][0];a.click();$('st').textContent='⚠ нет Android.save'}}
 $('sf').onclick=()=>toFile(true);
 function kindOf(j){const s=j.song||j;
