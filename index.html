@@ -26,21 +26,21 @@ input[type=range]{flex:1;padding:0;min-width:80px}
 <div class="row">
 <input type="file" id="f" accept="video/*,audio/*" style="max-width:150px">
 <button id="pp">▶/❚❚</button>
-<button data-n="-0.05">−0.05</button><button data-n="0.05">+0.05</button><button id="tg">⚙</button>
+<button data-n="-0.05">−0.05</button><button data-n="0.05">+0.05</button><button data-g="-1">◀ шаг</button><button data-g="1">шаг ▶</button><button id="tg">⚙</button>
 <span id="tm">0.00</span>
 <select id="rt"><option>0.25</option><option>0.5</option><option selected>1</option><option>1.5</option></select>
 </div>
 <div class="row"><input type="range" id="sk" min="0" max="1" step="0.01" value="0"></div>
 <div id="pn"><div class="row">
-Чарт <select id="cs" style="max-width:110px"></select>
+Чарт <select id="cs" style="max-width:110px"></select><button id="dx">🗑</button>
 <input id="nm" style="width:100px" placeholder="название">
 <button id="nw">Новый</button><button id="op">Открыть чарт</button><input type="file" id="of" hidden><button id="sv">Сохранить</button><select id="fm"><option value="psych">Psych 0.7.3</option><option value="vs">V-Slice</option><option value="cne">Codename</option></select><select id="df"><option value="">normal</option><option value="-easy">easy</option><option value="-hard">hard</option></select><button id="sf">В Download</button><span id="st"></span>
 </div>
 <div class="row">
-Шаг <select id="sn"><option value="0">Точно</option><option value="0.05">0.05 с</option><option value="b4">1/16</option><option value="b2">1/8</option><option value="b1">1/4</option></select>
+Шаг <select id="sn"><option value="0">Точно</option><option value="0.05">0.05 с</option><option value="q4">4th</option><option value="q8">8th</option><option value="q12">12th</option><option value="q16">16th</option><option value="q20">20th</option><option value="q24">24th</option><option value="q32">32nd</option><option value="q48">48th</option><option value="q64">64th</option><option value="q96">96th</option><option value="q192">192nd</option></select>
 BPM <input type="number" id="bpm" value="150">
 Новая нота, хвост мс <input type="number" id="su" value="0" step="50">
-Zoom <input type="range" id="zm" min="80" max="500" value="220" style="max-width:80px">
+<button id="zo">−</button><span id="zl">Zoom 1/1</span><button id="zi">+</button>
 <button id="io1">JSON</button>
 </div>
 <div class="row">
@@ -48,6 +48,7 @@ Zoom <input type="range" id="zm" min="80" max="500" value="220" style="max-width
 <button data-s="-100">−100</button><button data-s="100">+100</button><button id="tc">до курсора</button><button id="dl">Удалить ноту</button>
 </div></div>
 <div class="row">Тип нот <input id="nt" list="ntl" placeholder="напр. GF Sing" style="width:130px"><datalist id="ntl"></datalist><button id="at">Применить к выделенным</button></div>
+<div class="row">Событие <input id="en" list="enl" placeholder="имя" style="width:110px"><datalist id="enl"></datalist><input id="e1" placeholder="value1" style="width:84px"><input id="e2" placeholder="value2" style="width:84px"><button id="ea">＋ В курсор</button><button id="eu">Изменить</button><button id="ed">Удалить</button></div>
 <div class="row"><button id="sm">Выделение: выкл</button><button id="ma">[ начало</button><button id="mb">] конец</button><button id="cp">Копия</button><button id="ps">Вставить</button><button id="sd">Сторона⇄</button><button id="dd">Удалить</button><button id="sc">Снять</button></div>
 <div id="io"><textarea id="ta" placeholder="Вставь JSON чарта и нажми Import"></textarea>
 <div class="row"><button id="ex">Export</button><button id="im">Import</button><button id="cl">Очистить чарт</button><button id="dc">Удалить чарт</button><button id="da">Очистить список чартов</button></div><div class="row"><button id="ba">Копия всех чартов</button><button id="br">Вернуть из копии</button></div></div>
@@ -57,19 +58,20 @@ Zoom <input type="range" id="zm" min="80" max="500" value="220" style="max-width
 <script>
 const $=i=>document.getElementById(i),v=$('v'),c=$('c'),x=c.getContext('2d');
 const COL=['#c24b99','#00ffff','#12fa05','#f9393f'];
-let notes=[],charts={},curName='',sel=null,pps=220,PY=70,W=0,H=0,drag=null;
+let notes=[],events=[],charts={},curName='',sel=null,selEv=null,pps=220,PY=70,W=0,H=0,drag=null,zi=2;
+const ZL=[0.25,0.5,1,2,3,4,6,8,12,16,24],EW=58;
 const selSet=new Set();let marks={a:null,b:null},clip=[],selMode=false;
 const bpm=()=>+$('bpm').value||150;
 const cur=()=>v.currentTime||0;
 const exact=()=>$('sn').value=='0';
-function step(){const s=$('sn').value,b=60/bpm();return s=='b4'?b/4:s=='b2'?b/2:s=='b1'?b:(+s||0.05)}
+function step(){const s=$('sn').value;if(s[0]=='q')return 240/(bpm()*+s.slice(1));return +s||0.05}
 function snapMs(sec){if(exact())return Math.round(sec*1000);const st=step();return Math.round(Math.round(sec/st)*st*1000)}
 // --- charts storage ---
-function save(){refreshTypes();charts[curName]={bpm:bpm(),notes,meta:(charts[curName]||{}).meta,x:(charts[curName]||{}).x};try{localStorage.setItem('ch_all',JSON.stringify(charts));localStorage.setItem('ch_cur',curName);if(localStorage.getItem('ch_cur')!==curName)throw 0;$('st').textContent='✓'}catch(e){$('st').textContent='⚠ память выключена (DOM Storage)'}
+function save(){refreshTypes();refreshEvents();charts[curName]={bpm:bpm(),notes,events,meta:(charts[curName]||{}).meta,x:(charts[curName]||{}).x};try{localStorage.setItem('ch_all',JSON.stringify(charts));localStorage.setItem('ch_cur',curName);if(localStorage.getItem('ch_cur')!==curName)throw 0;$('st').textContent='✓'}catch(e){$('st').textContent='⚠ память выключена (DOM Storage)'}
  if(window.Android&&Android.save){clearTimeout(window._ft);window._ft=setTimeout(()=>toFile(false),800)}}
 function fillSel(){const s=$('cs');s.innerHTML='';Object.keys(charts).forEach(k=>{const o=document.createElement('option');o.textContent=k;o.selected=k==curName;s.appendChild(o)})}
 function syncTs(){$('ts').value=sel?sel.s:0}
-function apply(){const ch=charts[curName];notes=ch.notes;selSet.clear();marks={a:null,b:null};selInfo();refreshTypes();$('bpm').value=ch.bpm;sel=null;syncTs();$('nm').value=curName;fillSel()}
+function apply(){const ch=charts[curName];notes=ch.notes;events=ch.events=ch.events||[];selEv=null;selSet.clear();marks={a:null,b:null};selInfo();refreshTypes();refreshEvents();$('bpm').value=ch.bpm;sel=null;syncTs();$('nm').value=curName;fillSel()}
 function load(){try{charts=JSON.parse(localStorage.getItem('ch_all')||'{}');curName=localStorage.getItem('ch_cur')||''}catch(e){charts={};$('st').textContent='⚠ память выключена (DOM Storage)'}
  if(!charts[curName])curName=Object.keys(charts)[0]||'chart1';
  if(!charts[curName])charts[curName]={bpm:150,notes:[]};apply()}
@@ -92,6 +94,7 @@ $('of').onchange=()=>{const f=$('of').files[0];if(!f)return;const fr=new FileRea
  fr.readAsText(f);$('of').value=''};
 $('dc').onclick=()=>{if(!confirm('Удалить чарт «'+curName+'»?'))return;delete charts[curName];curName=Object.keys(charts)[0]||'chart1';if(!charts[curName])charts[curName]={bpm:150,notes:[]};apply();save()};
 $('bpm').onchange=save;
+$('dx').onclick=()=>$('dc').onclick();
 $('da').onclick=()=>{if(!confirm('Удалить ВСЕ чарты из списка ('+Object.keys(charts).length+')? Файлы в Download не удалятся.'))return;
  charts={};curName='chart1';charts[curName]={bpm:150,notes:[]};apply();save();toast('🗑 Список чартов очищен')};
 $('ba').onclick=()=>{save();$('ta').value=JSON.stringify({psychBackup:charts});$('ta').select();try{document.execCommand('copy')}catch(e){}};
@@ -140,33 +143,55 @@ $('dd').onclick=()=>{const tg=targets();if(!tg.length)return;if(tg.length>5&&!co
  tg.forEach(n=>{notes.splice(notes.indexOf(n),1);selSet.delete(n)});sel=null;syncTs();selInfo();save();toast('🗑 Удалено: '+tg.length)};
 $('at').onclick=()=>{const tg=targets();if(!tg.length){toast('Нет выделенных нот');return}const k=ntVal();
  tg.forEach(n=>{if(k)n.k=k;else delete n.k});save();toast(k?'Тип «'+k+'» применён: '+tg.length:'Тип убран: '+tg.length)};
+// --- события ---
+const EVP=['Hey!','Set GF Speed','Add Camera Zoom','Play Animation','Camera Follow Pos','Alt Idle Animation','Screen Shake','Change Character','Change Scroll Speed','Set Property','Play Sound'];
+const evS=v=>v==null?'':String(v);
+function refreshEvents(){const st=new Set(EVP);events.forEach(e=>{if(e.name)st.add(e.name)});const d=$('enl');d.innerHTML='';st.forEach(n=>{const o=document.createElement('option');o.value=n;d.appendChild(o)})}
+function evPut(ms){ms=Math.max(0,ms);const nm=$('en').value.trim(),a=$('e1').value,b=$('e2').value;if(!nm){toast('Впиши имя события');return}
+ const i=events.findIndex(e=>Math.abs(e.t-ms)<2&&e.name==nm&&evS(e.v1)==a&&evS(e.v2)==b);
+ if(i>=0){events.splice(i,1);selEv=null}else{const e={t:ms,name:nm,v1:a,v2:b};events.push(e);selEv=e}save()}
+function evSelect(e){selEv=e;$('en').value=e.name;$('e1').value=evS(e.v1);$('e2').value=evS(e.v2)}
+function setEvents(a){events.length=0;a.forEach(e=>events.push(e));selEv=null}
+$('ea').onclick=()=>evPut(snapMs(cur()));
+$('eu').onclick=()=>{if(!selEv){toast('Выбери событие тапом по левой колонке');return}const nm=$('en').value.trim();if(!nm)return;
+ selEv.name=nm;selEv.v1=$('e1').value;selEv.v2=$('e2').value;delete selEv.p;save();toast('Событие изменено')};
+$('ed').onclick=()=>{if(!selEv)return;const i=events.indexOf(selEv);if(i>=0)events.splice(i,1);selEv=null;save();toast('🗑 Событие удалено')};
+const zlab=()=>{const z=ZL[zi];$('zl').textContent='Zoom '+(z>=1?z+'/1':'1/'+Math.round(1/z))};
+$('zi').onclick=()=>{zi=Math.min(ZL.length-1,zi+1);zlab()};
+$('zo').onclick=()=>{zi=Math.max(0,zi-1);zlab()};
+document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const st=step();v.currentTime=Math.max(0,(Math.round(cur()/st)+ +b.dataset.g)*st)});
 // --- controls ---
 $('f').onchange=e=>{const f=e.target.files[0];if(f)v.src=URL.createObjectURL(f)};
 v.onclick=()=>v.paused?v.play():v.pause();
 $('pp').onclick=()=>v.paused?v.play():v.pause();
 document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{v.currentTime=Math.max(0,cur()+ +b.dataset.n)});
 $('rt').onchange=()=>v.playbackRate=+$('rt').value;
-$('zm').oninput=()=>pps=+$('zm').value;
 $('sk').oninput=()=>{v.currentTime=+$('sk').value};
 v.onloadedmetadata=()=>{$('sk').max=v.duration};
 $('io1').onclick=()=>{const d=$('io');d.style.display=d.style.display=='block'?'none':'block';resize()};
-$('cl').onclick=()=>{if(confirm('Удалить все ноты?')){notes.length=0;sel=null;syncTs();save()}};
+$('cl').onclick=()=>{if(confirm('Удалить все ноты и события?')){notes.length=0;events.length=0;selEv=null;sel=null;syncTs();save()}};
 // tap: select/add, drag: scroll
 c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag={y:e.clientY,m:0,t:cur()}};
 c.onpointermove=e=>{if(!drag)return;const dy=e.clientY-drag.y;if(Math.abs(dy)>8)drag.m=1;
  if(drag.m)v.currentTime=Math.max(0,drag.t-dy/pps)};
 c.onpointerup=e=>{if(drag&&!drag.m){const r=c.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
- const l=Math.min(7,Math.floor(px/(W/8))),t=cur();
+ const t=cur();
+ if(px<EW){const he=events.find(e=>Math.abs(PY+(e.t/1000-t)*pps-py)<14);if(he)evSelect(he);else evPut(exact()?Math.round(t*1000):snapMs(t+(py-PY)/pps));drag=null;return}
+ const l=Math.max(0,Math.min(7,Math.floor((px-EW)/((W-EW)/8))));
  const hit=notes.find(n=>{if(n.l!=l)return false;const y=PY+(n.t/1000-t)*pps;return py>=y-16&&py<=y+Math.max(16,n.s/1000*pps)});
  if(selMode){if(hit)toggleSel(hit)}
  else if(hit){sel=hit;syncTs()}
  else addNote(exact()?Math.round(t*1000):snapMs(t+(py-PY)/pps),l)}
  drag=null};
 // --- export/import (Psych Engine) ---
+function psEv(){const g={};events.forEach(e=>{(g[e.t]=g[e.t]||[]).push([e.name,evS(e.v1),evS(e.v2)])});return Object.keys(g).map(Number).sort((a,b)=>a-b).map(t=>[t,g[t]])}
+function vsEv(){return [...events].sort((a,b)=>a.t-b.t).map(e=>{let v;try{v=JSON.parse(e.v1);if(typeof v!='object'||v==null)throw 0}catch(_){v={value1:evS(e.v1),value2:evS(e.v2)}}return{t:e.t,e:e.name,v:v}})}
+function cnEv(){const cv=z=>/^-?\d+(\.\d+)?$/.test(z)?+z:z=='true'?true:z=='false'?false:z;
+ return [...events].sort((a,b)=>a.t-b.t).map(e=>{let p=e.p||[e.v1,e.v2].map(z=>cv(evS(z)));p=p.slice();while(p.length&&p[p.length-1]==='')p.pop();return{name:e.name,time:e.t,params:p}})}
 function psychJson(){const b=bpm(),sl=4*60000/b,ns=[...notes].sort((a,b)=>a.t-b.t),cnt=ns.length?Math.floor(ns[ns.length-1].t/sl)+1:1,secs=[],m=(charts[curName]||{}).meta||{};
  for(let i=0;i<cnt;i++)secs.push({lengthInSteps:16,sectionNotes:[],typeOfSection:0,gfSection:false,altAnim:false,changeBPM:false,bpm:b,mustHitSection:true});
  ns.forEach(n=>{const a=[n.t,n.l,n.s];if(n.k!==undefined)a.push(n.k);secs[Math.floor(n.t/sl)].sectionNotes.push(a)});
- const o={player1:m.player1||'bf',events:m.events||[],gfVersion:m.gfVersion||'gf',notes:secs,player2:m.player2||'dad',player3:m.player3||'gf',splashSkin:m.splashSkin!=null?m.splashSkin:'noteSplashes',song:curName,needsVoices:m.needsVoices!=null?m.needsVoices:true,arrowSkin:m.arrowSkin!=null?m.arrowSkin:'',stage:m.stage||'stage',validScore:true,bpm:b,speed:m.speed||2};
+ const o={player1:m.player1||'bf',events:psEv(),gfVersion:m.gfVersion||'gf',notes:secs,player2:m.player2||'dad',player3:m.player3||'gf',splashSkin:m.splashSkin!=null?m.splashSkin:'noteSplashes',song:curName,needsVoices:m.needsVoices!=null?m.needsVoices:true,arrowSkin:m.arrowSkin!=null?m.arrowSkin:'',stage:m.stage||'stage',validScore:true,bpm:b,speed:m.speed||2};
  for(const k in m)if(!(k in o))o[k]=m[k];
  return JSON.stringify({song:o},null,'\t')}
 $('ex').onclick=()=>{$('ta').value=chartJson();$('ta').select();try{document.execCommand('copy')}catch(e){}};
@@ -174,7 +199,7 @@ function diffName(){const v=$('df').value;return v?v.slice(1):'normal'}
 function chartJson(){const f=$('fm').value;return f=='vs'?vsJson():f=='cne'?cneJson():psychJson()}
 const exX=()=>charts[curName].x||{},exM=()=>charts[curName].meta||{},srt=()=>[...notes].sort((a,b)=>a.t-b.t);
 function vsJson(){const x=exX().vs||{};
- const o={version:'2.0.0',scrollSpeed:x.scrollSpeed||{default:1.5},events:x.events||[],notes:{},generatedBy:'Chart Video Editor'};
+ const o={version:'2.0.0',scrollSpeed:x.scrollSpeed||{default:1.5},events:vsEv(),notes:{},generatedBy:'Chart Video Editor'};
  o.notes[diffName()]=srt().map(n=>{const a={t:n.t,d:n.l,l:n.s};if(n.k)a.k=n.k;return a});
  return JSON.stringify(o,null,2)}
 function vsMetaJson(){const x=exX(),m=exM(),b=bpm(),dn=diffName();
@@ -188,7 +213,7 @@ function cneJson(){const x=exX().cne||{},m=exM(),types=[];
  const op=mk(1),pl=mk(0);
  const sl=(type,pos,ch,lp,vis,nn)=>({type:type,position:pos,characters:[ch],strumLinePos:lp,visible:vis,vocalsSuffix:'',notes:nn});
  const o={strumLines:[sl(0,'dad',m.player2||'dad',0.25,true,op),sl(1,'boyfriend',m.player1||'bf',0.75,true,pl),sl(2,'girlfriend',m.gfVersion||'gf',0.5,false,[])],
-  events:x.events||[],stage:x.stage||m.stage||'stage',scrollSpeed:x.scrollSpeed||m.speed||2,noteTypes:types,codenameChart:true,coopAllowed:false,opponentModeAllowed:true};
+  events:cnEv(),stage:x.stage||m.stage||'stage',scrollSpeed:x.scrollSpeed||m.speed||2,noteTypes:types,codenameChart:true,coopAllowed:false,opponentModeAllowed:true};
  return JSON.stringify(o,null,4)}
 function cneMetaJson(){const x=exX().cneMeta||{},m=exM(),dn=diffName();
  const o=Object.assign({name:curName,bpm:bpm(),beatsPerMeasure:4,stepsPerBeat:4,needsVoices:m.needsVoices!=null?m.needsVoices:true,displayName:curName,difficulties:[dn]},x);
@@ -215,16 +240,16 @@ function importAny(txt){
  const c=charts[curName];c.meta=c.meta||{};c.x=c.x||{};const m=c.meta,x=c.x;let res='';
  if(k=='psych'){const s=j.song||j;if(s.bpm)$('bpm').value=s.bpm;const a=[];
   (s.notes||[]).forEach(sec=>(sec.sectionNotes||[]).forEach(n=>{let l=n[1];if(l<0)return;if(!sec.mustHitSection)l=(l+4)%8;a.push({t:Math.round(n[0]),l:l%8,s:n[2]||0,k:(typeof n[3]=='string'&&n[3])?n[3]:undefined})}));
-  setNotes(a);const mm={...s};delete mm.notes;c.meta=mm;res='Psych'}
+  setNotes(a);const ev=[];(s.events||[]).forEach(g=>(g[1]||[]).forEach(e=>ev.push({t:Math.round(g[0]),name:String(e[0]),v1:evS(e[1]),v2:evS(e[2])})));setEvents(ev);const mm={...s};delete mm.notes;delete mm.events;c.meta=mm;res='Psych'}
  else if(k=='vs'){const keys=Object.keys(j.notes),dn=diffName(),key=keys.indexOf(dn)>=0?dn:keys.indexOf('normal')>=0?'normal':keys[0];
   setNotes((j.notes[key]||[]).filter(n=>n.d>=0&&n.d<8).map(n=>({t:Math.round(n.t),l:n.d|0,s:Math.round(n.l||0),k:n.k||undefined})));
-  x.vs={events:j.events||[],scrollSpeed:j.scrollSpeed};
+  x.vs={scrollSpeed:j.scrollSpeed};setEvents((j.events||[]).map(e=>{const w=e.v,o=w&&typeof w=='object'&&('value1' in w||'value2' in w);return{t:Math.round(e.t),name:String(e.e),v1:o?evS(w.value1):JSON.stringify(w==null?{}:w),v2:o?evS(w.value2):''}}));
   $('df').value=key=='easy'?'-easy':key=='hard'?'-hard':'';
   res='V-Slice ('+key+(keys.length>1?', есть: '+keys.join('/'):'')+')'}
  else if(k=='cne'){const sl=j.strumLines||[],pl=sl.find(z=>z.type==1),op=sl.find(z=>z.type==0),gf=sl.find(z=>z.type==2),a=[],tp=j.noteTypes||[];
   const add=(z,off)=>z&&(z.notes||[]).forEach(n=>a.push({t:Math.round(n.time),l:off+((n.id|0)%4),s:Math.round(n.sLen||0),k:n.type>0?tp[n.type-1]:undefined}));
   add(pl,0);add(op,4);setNotes(a);
-  x.cne={events:j.events||[],stage:j.stage,scrollSpeed:j.scrollSpeed};
+  x.cne={stage:j.stage,scrollSpeed:j.scrollSpeed};setEvents((j.events||[]).map(e=>({t:Math.round(e.time),name:String(e.name),v1:evS((e.params||[])[0]),v2:evS((e.params||[])[1]),p:e.params})));
   if(pl&&pl.characters&&pl.characters[0])m.player1=pl.characters[0];
   if(op&&op.characters&&op.characters[0])m.player2=op.characters[0];
   if(gf&&gf.characters&&gf.characters[0])m.gfVersion=gf.characters[0];
@@ -240,25 +265,33 @@ function resize(){const d=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c
 addEventListener('resize',resize);
 // --- draw ---
 function draw(){
- const t=cur(),lw=W/8;x.fillStyle='#1b1824';x.fillRect(0,0,W,H);
- for(let l=0;l<4;l++){x.fillStyle='#201c2b';x.fillRect(l*lw,0,lw,H)}
+ pps=40*ZL[zi]*bpm()/15;const t=cur(),lw=(W-EW)/8;x.fillStyle='#1b1824';x.fillRect(0,0,W,H);
+ x.fillStyle='#16131e';x.fillRect(0,0,EW,H);for(let l=0;l<4;l++){x.fillStyle='#201c2b';x.fillRect(EW+l*lw,0,lw,H)}
  const st=step(),b=60/bpm(),t0=t-PY/pps,t1=t+(H-PY)/pps;
- for(let k=Math.floor(t0/st);k*st<=t1;k++){const s=k*st;if(s<0)continue;const y=PY+(s-t)*pps,beat=Math.abs(s/b-Math.round(s/b))<1e-3;
-  x.strokeStyle=beat?'#5a5470':'#2c2839';x.lineWidth=1;x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();
-  if(beat){x.fillStyle='#7d759a';x.font='10px sans-serif';x.fillText(s.toFixed(2),2,y-2)}}
- x.strokeStyle='#8a82a8';x.lineWidth=2;x.beginPath();x.moveTo(W/2,0);x.lineTo(W/2,H);x.stroke();
+ const chh=st*pps;
+ for(let k=Math.floor(t0/st);k*st<=t1;k++){const s=k*st;if(s<0)continue;const y=PY+(s-t)*pps;
+  if(chh>=6){x.fillStyle='rgba(255,255,255,.035)';for(let l=0;l<8;l++)if((k+l)%2==0)x.fillRect(EW+l*lw,y,lw,chh)}
+  if(chh>=4){x.strokeStyle='#2c2839';x.lineWidth=1;x.beginPath();x.moveTo(EW,y);x.lineTo(W,y);x.stroke()}}
+ for(let kb=Math.max(0,Math.floor(t0/b));kb*b<=t1;kb++){const s=kb*b,y=PY+(s-t)*pps,ms=kb%4==0;
+  x.strokeStyle=ms?'#9a90c0':'#5a5470';x.lineWidth=ms?2:1;x.beginPath();x.moveTo(EW,y);x.lineTo(W,y);x.stroke();
+  x.fillStyle='#7d759a';x.font='10px sans-serif';x.fillText((ms?'§'+(kb/4)+' ':'')+s.toFixed(2),EW+2,y-2)}
+ x.strokeStyle='#8a82a8';x.lineWidth=2;const mx=EW+4*lw;x.beginPath();x.moveTo(mx,0);x.lineTo(mx,H);x.stroke();
  if(marks.a!=null||marks.b!=null){x.save();x.setLineDash([6,4]);x.lineWidth=2;
   [['a','['],['b',']']].forEach(z=>{if(marks[z[0]]==null)return;const y=PY+(marks[z[0]]/1000-t)*pps;x.strokeStyle='#ffe14d';x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();x.fillStyle='#ffe14d';x.font='bold 12px sans-serif';x.fillText(z[1],W-14,y-3)});
   if(marks.a!=null&&marks.b!=null){x.globalAlpha=.08;x.fillStyle='#ffe14d';const y1=PY+(marks.a/1000-t)*pps,y2=PY+(marks.b/1000-t)*pps;x.fillRect(0,Math.min(y1,y2),W,Math.abs(y2-y1));x.globalAlpha=1}x.restore()}
+ for(const e of events){const y=PY+(e.t/1000-t)*pps;if(y<-20||y>H+20)continue;const on=e===selEv;
+  x.strokeStyle=on?'#ffe14d':'rgba(181,101,255,.35)';x.lineWidth=on?2:1;x.beginPath();x.moveTo(EW,y);x.lineTo(W,y);x.stroke();
+  x.fillStyle=on?'#ffe14d':'#b565ff';x.beginPath();x.moveTo(6,y);x.lineTo(14,y-6);x.lineTo(22,y);x.lineTo(14,y+6);x.closePath();x.fill();
+  x.fillStyle='#fff';x.font='9px sans-serif';x.fillText(e.name.length>8?e.name.slice(0,7)+'…':e.name,2,y-8)}
  for(const n of notes){const y=PY+(n.t/1000-t)*pps,sy=n.s/1000*pps;if(y>H+20||y+sy<-20)continue;
-  const cx=n.l*lw+lw/2,col=COL[n.l%4],r=Math.min(lw*.38,16);
+  const cx=EW+n.l*lw+lw/2,col=COL[n.l%4],r=Math.min(lw*.38,16);
   if(n.s>0){x.fillStyle=col;x.globalAlpha=.6;x.fillRect(cx-5,y,10,sy);x.globalAlpha=1;x.fillRect(cx-8,y+sy-3,16,6)}
   x.fillStyle=col;const ins=selSet.has(n);x.strokeStyle=ins?'#ffe14d':n===sel?'#fff':'#000';x.lineWidth=(ins||n===sel)?3:2;
   x.beginPath();x.roundRect(cx-r,y-r*.7,r*2,r*1.4,5);x.fill();x.stroke();if(n.k){x.fillStyle='#000';x.font='bold 10px sans-serif';x.textAlign='center';x.fillText(abbr(n.k),cx,y+3);x.textAlign='left'}}
  x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.moveTo(0,PY);x.lineTo(W,PY);x.stroke();
- x.fillStyle='#b565ff';x.font='bold 11px sans-serif';x.fillText('BF',4,PY-8);x.fillText('OPP',W/2+4,PY-8);
- $('tm').textContent=t.toFixed(3)+' с';
+ x.fillStyle='#b565ff';x.font='bold 11px sans-serif';x.fillText('EV',4,PY-8);x.fillText('BF',EW+4,PY-8);x.fillText('OPP',mx+4,PY-8);
+ $('tm').textContent=t.toFixed(3)+' с · бит '+(t*bpm()/60).toFixed(2);
  if(!drag&&document.activeElement!==$('sk'))$('sk').value=t;
  requestAnimationFrame(draw)}
-resize();load();draw();
+zlab();resize();load();draw();
 </script></body></html>
