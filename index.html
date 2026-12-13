@@ -65,6 +65,7 @@ const bpm=()=>+$('bpm').value||150;
 const cur=()=>v.currentTime||0;
 const exact=()=>$('sn').value=='0';
 function step(){const s=$('sn').value;if(s[0]=='q')return 240/(bpm()*+s.slice(1));return +s||0.05}
+function tapMs(sec){const st=step();return Math.round(Math.floor(sec/st+1e-9)*st*1000)}
 function snapMs(sec){if(exact())return Math.round(sec*1000);const st=step();return Math.round(Math.round(sec/st)*st*1000)}
 // --- charts storage ---
 function save(){refreshTypes();refreshEvents();charts[curName]={bpm:bpm(),notes,events,meta:(charts[curName]||{}).meta,x:(charts[curName]||{}).x};try{localStorage.setItem('ch_all',JSON.stringify(charts));localStorage.setItem('ch_cur',curName);if(localStorage.getItem('ch_cur')!==curName)throw 0;$('st').textContent='✓'}catch(e){$('st').textContent='⚠ память выключена (DOM Storage)'}
@@ -193,13 +194,13 @@ c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag={y:e.clientY,m:0,t:cur
 c.onpointermove=e=>{if(!drag)return;const dy=e.clientY-drag.y;if(Math.abs(dy)>8)drag.m=1;
  if(drag.m)v.currentTime=Math.max(0,drag.t-dy/pps)};
 c.onpointerup=e=>{if(drag&&!drag.m){const r=c.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
- const t=cur();
- if(px<EW){const he=events.find(e=>Math.abs(PY+(e.t/1000-t)*pps-py)<14);if(he){if(selMode){evSet.has(he)?evSet.delete(he):evSet.add(he);selInfo()}else evSelect(he)}else if(!selMode)evPut(exact()?Math.round(t*1000):snapMs(t+(py-PY)/pps));drag=null;return}
+ const t=cur(),oy=exact()?0:step()*pps/2;
+ if(px<EW){const he=events.find(e=>Math.abs(PY+oy+(e.t/1000-t)*pps-py)<Math.max(14,oy));if(he){if(selMode){evSet.has(he)?evSet.delete(he):evSet.add(he);selInfo()}else evSelect(he)}else if(!selMode)evPut(exact()?Math.round(t*1000):tapMs(t+(py-PY)/pps));drag=null;return}
  const l=Math.max(0,Math.min(7,Math.floor((px-EW)/((W-EW)/8))));
- const hit=notes.find(n=>{if(n.l!=l)return false;const y=PY+(n.t/1000-t)*pps;return py>=y-16&&py<=y+Math.max(16,n.s/1000*pps)});
+ const hit=notes.find(n=>{if(n.l!=l)return false;const y=PY+oy+(n.t/1000-t)*pps;return py>=y-Math.max(16,oy)&&py<=y+Math.max(16,oy,n.s/1000*pps)});
  if(selMode){if(hit)toggleSel(hit)}
  else if(hit){sel=hit;lastKind='n';syncTs()}
- else addNote(exact()?Math.round(t*1000):snapMs(t+(py-PY)/pps),l)}
+ else addNote(exact()?Math.round(t*1000):tapMs(t+(py-PY)/pps),l)}
  drag=null};
 // --- export/import (Psych Engine) ---
 function psEv(){const g={};events.forEach(e=>{(g[e.t]=g[e.t]||[]).push([e.name,evS(e.v1),evS(e.v2)])});return Object.keys(g).map(Number).sort((a,b)=>a-b).map(t=>[t,g[t]])}
@@ -290,7 +291,7 @@ function draw(){
  pps=40*ZL[zi]*bpm()/15;const t=cur(),lw=(W-EW)/8;x.fillStyle='#1b1824';x.fillRect(0,0,W,H);
  x.fillStyle='#16131e';x.fillRect(0,0,EW,H);for(let l=0;l<4;l++){x.fillStyle='#201c2b';x.fillRect(EW+l*lw,0,lw,H)}
  const st=step(),b=60/bpm(),t0=t-PY/pps,t1=t+(H-PY)/pps;
- const chh=st*pps,off=exact()?0:st/2;
+ const chh=st*pps,off=0,oy=exact()?0:chh/2;
  for(let k=Math.max(0,Math.floor((t0+off)/st)-1);k*st-off<=t1;k++){const s=k*st-off,y=PY+(s-t)*pps;
   if(chh>=6){x.fillStyle='rgba(255,255,255,.035)';for(let l=0;l<8;l++)if((k+l)%2==0)x.fillRect(EW+l*lw,y,lw,chh)}
   if(chh>=4){x.strokeStyle='#2c2839';x.lineWidth=1;x.beginPath();x.moveTo(EW,y);x.lineTo(W,y);x.stroke()}}
@@ -301,11 +302,11 @@ function draw(){
  if(marks.a!=null||marks.b!=null){x.save();x.setLineDash([6,4]);x.lineWidth=2;
   [['a','['],['b',']']].forEach(z=>{if(marks[z[0]]==null)return;const y=PY+(marks[z[0]]/1000-t)*pps;x.strokeStyle='#ffe14d';x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();x.fillStyle='#ffe14d';x.font='bold 12px sans-serif';x.fillText(z[1],W-14,y-3)});
   if(marks.a!=null&&marks.b!=null){x.globalAlpha=.08;x.fillStyle='#ffe14d';const y1=PY+(marks.a/1000-t)*pps,y2=PY+(marks.b/1000-t)*pps;x.fillRect(0,Math.min(y1,y2),W,Math.abs(y2-y1));x.globalAlpha=1}x.restore()}
- for(const e of events){const y=PY+(e.t/1000-t)*pps;if(y<-20||y>H+20)continue;const on=e===selEv||evSet.has(e);
+ for(const e of events){const y=PY+oy+(e.t/1000-t)*pps;if(y<-20||y>H+20)continue;const on=e===selEv||evSet.has(e);
   x.strokeStyle=on?'#ffe14d':'rgba(181,101,255,.35)';x.lineWidth=on?2:1;x.beginPath();x.moveTo(EW,y);x.lineTo(W,y);x.stroke();
   x.fillStyle=on?'#ffe14d':'#b565ff';x.beginPath();x.moveTo(6,y);x.lineTo(14,y-6);x.lineTo(22,y);x.lineTo(14,y+6);x.closePath();x.fill();
   x.fillStyle='#fff';x.font='9px sans-serif';x.fillText(e.name.length>8?e.name.slice(0,7)+'…':e.name,2,y-8)}
- for(const n of notes){const y=PY+(n.t/1000-t)*pps,sy=n.s/1000*pps;if(y>H+20||y+sy<-20)continue;
+ for(const n of notes){const y=PY+oy+(n.t/1000-t)*pps,sy=n.s/1000*pps;if(y>H+20||y+sy<-20)continue;
   const cx=EW+n.l*lw+lw/2,col=COL[n.l%4],r=Math.min(lw*.38,16);
   if(n.s>0){x.fillStyle=col;x.globalAlpha=.6;x.fillRect(cx-5,y,10,sy);x.globalAlpha=1;x.fillRect(cx-8,y+sy-3,16,6)}
   x.fillStyle=col;const ins=selSet.has(n);x.strokeStyle=ins?'#ffe14d':n===sel?'#fff':'#000';x.lineWidth=(ins||n===sel)?3:2;
