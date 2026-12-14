@@ -24,7 +24,7 @@ input[type=range]{flex:1;padding:0;min-width:80px}
 </style></head><body>
 <div id="vw"><video id="v" playsinline poster="data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=="></video></div>
 <div class="row">
-<input type="file" id="f" accept="video/*" style="max-width:150px"><button id="mb2">🎵 Музыка</button><input type="file" id="mf" accept="audio/*" hidden><input type="number" id="mo" value="0" step="10" style="width:64px" title="сдвиг музыки, мс" placeholder="мс">
+<input type="file" id="f" accept="video/*" style="max-width:150px"><button id="mb2">🎵 Музыка</button><input type="file" id="mf" accept="audio/*" hidden>
 <button id="pp">▶/❚❚</button>
 <button data-n="-0.05">−0.05</button><button data-n="0.05">+0.05</button><button id="tg">⚙</button>
 <span id="tm">0.00</span>
@@ -189,23 +189,10 @@ $('oe').onclick=()=>$('oef').click();
 $('oef').onchange=()=>{const f=$('oef').files[0];if(!f)return;const fr=new FileReader();
  fr.onload=()=>{try{toast('📥 События загружены: '+loadEvents(fr.result,true))}catch(e){alert('В файле не найдено событий')}};fr.readAsText(f);$('oef').value=''};
 // --- controls ---
-const au=new Audio();au.preload='auto';let videoUrl='',musicUrl='';
-const aoff=()=>(+$('mo').value||0)/1000;
-function auSync(force){if(!au.src||!videoUrl)return;const w=cur()+aoff();if(w<0){au.pause();return}if(force||Math.abs(au.currentTime-w)>0.05)au.currentTime=w}
-function auPlay(){if(!au.src||!videoUrl)return;auSync(true);const p=au.play();if(p&&p.catch)p.catch(()=>{})}
-$('f').onchange=e=>{const f=e.target.files[0];if(!f)return;videoUrl=URL.createObjectURL(f);v.src=videoUrl;
- if(musicUrl){au.src=musicUrl;v.muted=true}else{au.removeAttribute('src');v.muted=false}};
+const setMedia=f=>{if(window._mu)URL.revokeObjectURL(window._mu);window._mu=URL.createObjectURL(f);v.src=window._mu;v.muted=false};
+$('f').onchange=e=>{const f=e.target.files[0];if(!f)return;setMedia(f);toast('🎬 Видео: '+f.name)};
 $('mb2').onclick=()=>$('mf').click();
-$('mf').onchange=e=>{const f=e.target.files[0];if(!f)return;musicUrl=URL.createObjectURL(f);
- if(videoUrl){au.src=musicUrl;v.muted=true;auSync(true);if(!v.paused)auPlay()}else{v.src=musicUrl;v.muted=false;au.removeAttribute('src')}
- toast('🎵 Музыка: '+f.name)};
-$('mo').onchange=()=>auSync(true);
-v.addEventListener('play',auPlay);v.addEventListener('playing',auPlay);
-v.addEventListener('pause',()=>{au.pause();auSync(true)});
-v.addEventListener('waiting',()=>au.pause());
-v.addEventListener('seeked',()=>{auSync(true);if(!v.paused)auPlay()});
-v.addEventListener('ratechange',()=>{au.playbackRate=v.playbackRate});
-setInterval(()=>{if(!v.paused)auSync(false)},400);
+$('mf').onchange=e=>{const f=e.target.files[0];if(!f)return;setMedia(f);toast('🎵 Музыка: '+f.name+' (видео убрано)')};
 v.onclick=()=>v.paused?v.play():v.pause();
 $('pp').onclick=()=>v.paused?v.play():v.pause();
 document.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{v.currentTime=Math.max(0,cur()+ +b.dataset.n)});
