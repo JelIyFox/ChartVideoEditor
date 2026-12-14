@@ -145,12 +145,12 @@ $('sc').onclick=()=>{selSet.clear();evSet.clear();marks={a:null,b:null};selInfo(
 $('cp').onclick=()=>{const tg=targets(),et=evTargets(false);if(!tg.length&&!et.length){toast('Нет выделенных нот и событий');return}
  const all=tg.map(n=>n.t).concat(et.map(e=>e.t));let base=Math.min.apply(null,all);
  if(marks.a!=null&&marks.b!=null){const lo=Math.min(marks.a,marks.b),hi=Math.max(marks.a,marks.b);if(all.every(z=>z>=lo&&z<=hi))base=lo}
- clip=tg.map(n=>({dt:n.t-base,l:n.l,s:n.s,k:n.k}));clipEv=et.map(e=>({dt:e.t-base,name:e.name,v1:e.v1,v2:e.v2,p:e.p}));
+ clip=tg.map(n=>({dt:n.t-base,l:n.l,s:n.s,k:n.k}));clipEv=et.map(e=>({dt:e.t-base,name:e.name,v1:e.v1,v2:e.v2,p:e.p,vs:e.vs}));
  toast('📋 Скопировано: нот '+clip.length+', событий '+clipEv.length)};
 $('ps').onclick=()=>{if(!clip.length&&!clipEv.length){toast('Буфер пуст');return}
  const base=snapMs(cur()),made=[],madeE=[];
  clip.forEach(c=>{const t=base+c.dt;if(t<0||notes.some(n=>n.l==c.l&&Math.abs(n.t-t)<2))return;const n={t:t,l:c.l,s:c.s};if(c.k)n.k=c.k;notes.push(n);made.push(n)});
- clipEv.forEach(c=>{const t=base+c.dt;if(t<0||events.some(e=>e.name==c.name&&Math.abs(e.t-t)<2&&evS(e.v1)==evS(c.v1)&&evS(e.v2)==evS(c.v2)))return;const e={t:t,name:c.name,v1:c.v1,v2:c.v2};if(c.p)e.p=c.p;events.push(e);madeE.push(e)});
+ clipEv.forEach(c=>{const t=base+c.dt;if(t<0||events.some(e=>e.name==c.name&&Math.abs(e.t-t)<2&&evS(e.v1)==evS(c.v1)&&evS(e.v2)==evS(c.v2)))return;const e={t:t,name:c.name,v1:c.v1,v2:c.v2};if(c.p)e.p=c.p;if(c.vs)e.vs=c.vs;events.push(e);madeE.push(e)});
  selSet.clear();evSet.clear();made.forEach(n=>selSet.add(n));madeE.forEach(e=>evSet.add(e));selInfo();save();toast('📌 Вставлено: нот '+made.length+', событий '+madeE.length)};
 $('sd').onclick=()=>{const tg=targets();tg.forEach(n=>n.l=(n.l+4)%8);if(tg.length){save();toast('⇄ Сторона изменена: '+tg.length)}};
 $('dd').onclick=()=>{const tg=targets(),et=evTargets(false);if(!tg.length&&!et.length)return;
@@ -160,7 +160,7 @@ $('dd').onclick=()=>{const tg=targets(),et=evTargets(false);if(!tg.length&&!et.l
 $('at').onclick=()=>{const tg=targets();if(!tg.length){toast('Нет выделенных нот');return}const k=ntVal();
  tg.forEach(n=>{if(k)n.k=k;else delete n.k});save();toast(k?'Тип «'+k+'» применён: '+tg.length:'Тип убран: '+tg.length)};
 // --- события ---
-const EVP=['Hey!','Set GF Speed','Add Camera Zoom','Play Animation','Camera Follow Pos','Alt Idle Animation','Screen Shake','Change Character','Change Scroll Speed','Set Property','Play Sound'];
+const EVP=['FocusCamera','Hey!','Set GF Speed','Add Camera Zoom','Play Animation','Camera Follow Pos','Alt Idle Animation','Screen Shake','Change Character','Change Scroll Speed','Set Property','Play Sound'];
 const evS=v=>v==null?'':String(v);
 function refreshEvents(){const st=new Set(EVP);events.forEach(e=>{if(e.name)st.add(e.name)});const sg=[...st].join('|');if(sg===window._esg)return;window._esg=sg;const d=$('enl');d.innerHTML='';st.forEach(n=>{const o=document.createElement('option');o.value=n;d.appendChild(o)})}
 function evPut(ms){ms=Math.max(0,ms);const nm=$('en').value.trim(),a=$('e1').value,b=$('e2').value;if(!nm){toast('Впиши имя события');return}
@@ -170,14 +170,39 @@ function evSelect(e){selEv=e;lastKind='e';$('en').value=e.name;$('e1').value=evS
 function setEvents(a){events.length=0;a.forEach(e=>events.push(e));selEv=null;evSet.clear()}
 $('ea').onclick=()=>evPut(snapMs(cur()));
 $('eu').onclick=()=>{if(!selEv){toast('Выбери событие тапом по левой колонке');return}const nm=$('en').value.trim();if(!nm)return;
- selEv.name=nm;selEv.v1=$('e1').value;selEv.v2=$('e2').value;delete selEv.p;save();toast('Событие изменено')};
+ selEv.name=nm;selEv.v1=$('e1').value;selEv.v2=$('e2').value;delete selEv.p;delete selEv.vs;save();toast('Событие изменено')};
 $('ed').onclick=()=>{const et=evTargets(true);if(!et.length){toast('Выбери событие тапом по левой колонке');return}et.forEach(e=>{events.splice(events.indexOf(e),1);evSet.delete(e)});selEv=null;selInfo();save();toast('🗑 Событий удалено: '+et.length)};
 const zlab=()=>{const z=ZL[zi];$('zl').textContent='Zoom '+(z>=1?z+'/1':'1/'+Math.round(1/z))};
 $('zi').onclick=()=>{zi=Math.min(ZL.length-1,zi+1);zlab()};
 $('zo').onclick=()=>{zi=Math.max(0,zi-1);zlab()};
 function evFromPsych(a){const o=[];(a||[]).forEach(g=>(g[1]||[]).forEach(e=>o.push({t:Math.round(g[0]),name:String(e[0]),v1:evS(e[1]),v2:evS(e[2])})));return o}
-function evFromVs(a){return (a||[]).map(e=>{const w=e.v,o=w&&typeof w=='object'&&('value1' in w||'value2' in w);return{t:Math.round(e.t),name:String(e.e),v1:o?evS(w.value1):JSON.stringify(w==null?{}:w),v2:o?evS(w.value2):''}})}
-function evFromCne(a){return (a||[]).map(e=>({t:Math.round(e.time),name:String(e.name),v1:evS((e.params||[])[0]),v2:evS((e.params||[])[1]),p:e.params}))}
+const stepSecV=()=>15/bpm(),VSN={boyfriend:'bf',dad:'dad',girlfriend:'gf'};
+function vsTarget(x){x=String(x==null?'':x).toLowerCase();return x=='dad'||x=='opponent'||x=='1'?'dad':x=='gf'||x=='girlfriend'||x=='2'?'girlfriend':'boyfriend'}
+function kvStr(w){return Object.keys(w).map(k=>k+':'+(typeof w[k]=='object'?JSON.stringify(w[k]):w[k])).join(', ')}
+function kvParse(t){if(!t)return null;const o={};let ok=true;String(t).split(/,\s*(?=\w+:)/).forEach(q=>{const m=/^(\w+):\s*(.*)$/.exec(q.trim());if(!m){ok=false;return}let v=m[2];if(v=='true')v=true;else if(v=='false')v=false;else if(v!==''&&!isNaN(v))v=+v;o[m[1]]=v});return ok?o:null}
+function evFromVsOne(e){const n=String(e.e),w=e.v&&typeof e.v=='object'?e.v:{},o={t:Math.round(e.t),vs:{e:e.e,v:e.v}},ss=stepSecV();
+ const mk=(name,a,b)=>Object.assign(o,{name:name,v1:evS(a),v2:evS(b)});
+ if(n=='FocusCamera'){if(w.char!=null&&w.char>=0)return mk('FocusCamera',w.char,'');if(w.x!=null||w.y!=null)return mk('Camera Follow Pos',w.x==null?0:w.x,w.y==null?0:w.y);return mk('FocusCamera',0,'')}
+ if(n=='ZoomCamera')return mk('Set Property','defaultCamZoom',w.zoom);
+ if(n=='PlayAnimation')return mk('Play Animation',w.anim,VSN[vsTarget(w.target)]);
+ if(n=='ScrollSpeed')return mk('Change Scroll Speed',w.scroll,Math.round((w.duration||0)*ss*1000)/1000);
+ if(n=='SetCameraBop')return mk(n,w.intensity,w.rate);
+ if('value1' in w||'value2' in w)return mk(n,w.value1,w.value2);
+ return mk(n,kvStr(w),'')}
+function evFromVs(a){return (a||[]).map(evFromVsOne)}
+function toVsEvents(e){const ss=stepSecV(),t=e.t;if(e.vs&&e.vs.e!=null)return[{t:t,e:e.vs.e,v:e.vs.v}];
+ const a=evS(e.v1),b=evS(e.v2),num=z=>z===''||isNaN(z)?0:+z,n=e.name;
+ if(n=='FocusCamera')return[{t:t,e:'FocusCamera',v:{char:num(a),ease:'CLASSIC'}}];
+ if(n=='Camera Follow Pos')return[{t:t,e:'FocusCamera',v:{char:-1,x:num(a),y:num(b),ease:'CLASSIC'}}];
+ if(n=='Set Property'&&a=='defaultCamZoom')return[{t:t,e:'ZoomCamera',v:{zoom:num(b),duration:4,mode:'direct',ease:'INSTANT',easeDir:'In'}}];
+ if(n=='Play Animation')return[{t:t,e:'PlayAnimation',v:{target:vsTarget(b),anim:a,force:true}}];
+ if(n=='Hey!'){const x=a.toLowerCase(),r=[];const both=x==''||x=='both'||x=='2';if(both||x=='bf'||x=='0'||x=='boyfriend')r.push('boyfriend');if(both||x=='gf'||x=='1'||x=='girlfriend')r.push('girlfriend');if(!r.length)r.push('boyfriend','girlfriend');return r.map(g=>({t:t,e:'PlayAnimation',v:{target:g,anim:'cheer',force:true}}))}
+ if(n=='SetCameraBop')return[{t:t,e:n,v:{intensity:num(a),rate:num(b)}}];
+ if(n=='Change Scroll Speed')return[{t:t,e:'ScrollSpeed',v:{scroll:a===''?1:num(a),duration:Math.round(num(b)/ss*100)/100,ease:'linear',absolute:false,strumline:'both'}}];
+ const kv=kvParse(a);return[{t:t,e:n,v:kv&&b===''?kv:{value1:a,value2:b}}]}
+function evFromCne(a,sl){return (a||[]).map(e=>{const p=e.params||[];
+ if(e.name=='Camera Movement'){const z=(sl||[])[p[0]|0],ty=z?z.type:(p[0]==2?2:p[0]==0?0:1);return{t:Math.round(e.time),name:'FocusCamera',v1:ty==1?'0':ty==0?'1':'2',v2:''}}
+ return{t:Math.round(e.time),name:String(e.name),v1:evS(p[0]),v2:evS(p[1]),p:e.params}})}
 function parseEvents(j){const s=j.song&&typeof j.song=='object'?j.song:j,a=s.events;if(!Array.isArray(a))return null;if(!a.length)return[];const f=a[0];
  if(Array.isArray(f))return evFromPsych(a);if(f&&f.e!==undefined)return evFromVs(a);if(f&&f.name!==undefined)return evFromCne(a);return null}
 function loadEvents(txt,ask){const ev=parseEvents(JSON.parse(txt));if(!ev)throw 'bad';
@@ -216,13 +241,15 @@ c.onpointerup=e=>{if(drag&&!drag.m){const r=c.getBoundingClientRect(),px=e.clien
  drag=null};
 {const _pu=c.onpointerup;c.onpointerup=e=>{const was=drag&&drag.m;_pu(e);if(was)seekEnd()};c.onpointercancel=()=>{drag=null;seekEnd()}}
 // --- export/import (Psych Engine) ---
-function psEv(){const g={};events.forEach(e=>{(g[e.t]=g[e.t]||[]).push([e.name,evS(e.v1),evS(e.v2)])});return Object.keys(g).map(Number).sort((a,b)=>a-b).map(t=>[t,g[t]])}
-function vsEv(){return [...events].sort((a,b)=>a.t-b.t).map(e=>{let v;try{v=JSON.parse(e.v1);if(typeof v!='object'||v==null)throw 0}catch(_){v={value1:evS(e.v1),value2:evS(e.v2)}}return{t:e.t,e:e.name,v:v}})}
+function psEv(){const g={};events.forEach(e=>{if(e.name=='FocusCamera')return;(g[e.t]=g[e.t]||[]).push([e.name,evS(e.v1),evS(e.v2)])});return Object.keys(g).map(Number).sort((a,b)=>a-b).map(t=>[t,g[t]])}
+function vsEv(){const o=[];[...events].sort((a,b)=>a.t-b.t).forEach(e=>toVsEvents(e).forEach(z=>o.push(z)));return o}
 function cnEv(){const cv=z=>/^-?\d+(\.\d+)?$/.test(z)?+z:z=='true'?true:z=='false'?false:z;
- return [...events].sort((a,b)=>a.t-b.t).map(e=>{let p=e.p||[e.v1,e.v2].map(z=>cv(evS(z)));p=p.slice();while(p.length&&p[p.length-1]==='')p.pop();return{name:e.name,time:e.t,params:p}})}
-function psychJson(noEv){const b=bpm(),sl=4*60000/b,ns=[...notes].sort((a,b)=>a.t-b.t),cnt=ns.length?Math.floor(ns[ns.length-1].t/sl)+1:1,secs=[],m=(charts[curName]||{}).meta||{};
- for(let i=0;i<cnt;i++)secs.push({lengthInSteps:16,sectionNotes:[],typeOfSection:0,gfSection:false,altAnim:false,changeBPM:false,bpm:b,mustHitSection:true});
- ns.forEach(n=>{const a=[n.t,n.l,n.s];if(n.k!==undefined)a.push(n.k);secs[Math.floor(n.t/sl)].sectionNotes.push(a)});
+ return [...events].sort((a,b)=>a.t-b.t).map(e=>{if(e.name=='FocusCamera'){const c=+e.v1||0;return{name:'Camera Movement',time:e.t,params:[c==1?0:c==2?2:1]}}
+  let p=e.p||[e.v1,e.v2].map(z=>cv(evS(z)));p=p.slice();while(p.length&&p[p.length-1]==='')p.pop();return{name:e.name,time:e.t,params:p}})}
+function psychJson(noEv){const b=bpm(),sl=4*60000/b,ns=[...notes].sort((a,b)=>a.t-b.t),cnt=ns.length?Math.floor((ns[ns.length-1].t+0.5)/sl)+1:1,secs=[],m=(charts[curName]||{}).meta||{};
+ const fe=events.filter(e=>e.name=='FocusCamera').sort((x,y)=>x.t-y.t),fa=ms=>{let r=null;fe.forEach(e=>{if(e.t<=ms)r=e});return r};
+ for(let i=0;i<cnt;i++){const ev=fa(i*sl+sl/2),c=ev?+ev.v1||0:0;secs.push({lengthInSteps:16,sectionNotes:[],typeOfSection:0,gfSection:c==2,altAnim:false,changeBPM:false,bpm:b,mustHitSection:c==2?!(ev.v2=='opp'):c!=1})}
+ ns.forEach(n=>{const sc=secs[Math.floor((n.t+0.5)/sl)],a=[n.t,sc.mustHitSection?n.l:(n.l+4)%8,n.s];if(n.k!==undefined)a.push(n.k);sc.sectionNotes.push(a)});
  const o={player1:m.player1||'bf',events:noEv?[]:psEv(),gfVersion:m.gfVersion||'gf',notes:secs,player2:m.player2||'dad',player3:m.player3||'gf',splashSkin:m.splashSkin!=null?m.splashSkin:'noteSplashes',song:curName,needsVoices:m.needsVoices!=null?m.needsVoices:true,arrowSkin:m.arrowSkin!=null?m.arrowSkin:'',stage:m.stage||'stage',validScore:true,bpm:b,speed:m.speed||2};
  for(const k in m)if(!(k in o))o[k]=m[k];
  return JSON.stringify({song:o},null,'\t')}
@@ -269,13 +296,17 @@ function kindOf(j){const s=j.song||j;
  if(s&&Array.isArray(s.notes)&&!(s.notes[0]&&s.notes[0].t!==undefined))return 'psych';
  if(s&&Array.isArray(s.events)&&!s.notes)return 'evf';
  return 'bad'}
+function focusFromSections(s){let bp=+s.bpm||bpm(),t=0,last='';
+ (s.notes||[]).forEach(sec=>{if(sec.changeBPM&&sec.bpm)bp=+sec.bpm;const c=sec.gfSection?2:sec.mustHitSection?0:1,fl=c==2&&!sec.mustHitSection?'opp':'',kk=c+fl;
+  if(kk!==last){if(!(last===''&&c==0))events.push({t:Math.round(t),name:'FocusCamera',v1:String(c),v2:fl});last=kk}
+  t+=(sec.lengthInSteps||(sec.sectionBeats?sec.sectionBeats*4:16))*15000/bp})}
 function setNotes(a){notes.length=0;a.forEach(n=>notes.push(n));sel=null;selSet.clear();syncTs()}
 function importAny(txt){
  const j=JSON.parse(txt),k=kindOf(j);if(k=='bad'||k=='v1')throw k;
  const c=charts[curName];c.meta=c.meta||{};c.x=c.x||{};const m=c.meta,x=c.x;let res='';
  if(k=='psych'){const s=j.song||j;if(s.bpm)$('bpm').value=s.bpm;const a=[];
   (s.notes||[]).forEach(sec=>(sec.sectionNotes||[]).forEach(n=>{let l=n[1];if(l<0)return;if(!sec.mustHitSection)l=(l+4)%8;a.push({t:Math.round(n[0]),l:l%8,s:n[2]||0,k:(typeof n[3]=='string'&&n[3])?n[3]:undefined})}));
-  setNotes(a);setEvents(evFromPsych(s.events));const mm={...s};delete mm.notes;delete mm.events;c.meta=mm;res='Psych'}
+  setNotes(a);setEvents(evFromPsych(s.events));focusFromSections(s);const mm={...s};delete mm.notes;delete mm.events;c.meta=mm;res='Psych'}
  else if(k=='vs'){const keys=Object.keys(j.notes),dn=diffName(),key=keys.indexOf(dn)>=0?dn:keys.indexOf('normal')>=0?'normal':keys[0];
   setNotes((j.notes[key]||[]).filter(n=>n.d>=0&&n.d<8).map(n=>({t:Math.round(n.t),l:n.d|0,s:Math.round(n.l||0),k:n.k||undefined})));
   x.vs={scrollSpeed:j.scrollSpeed};setEvents(evFromVs(j.events));
@@ -284,7 +315,7 @@ function importAny(txt){
  else if(k=='cne'){const sl=j.strumLines||[],pl=sl.find(z=>z.type==1),op=sl.find(z=>z.type==0),gf=sl.find(z=>z.type==2),a=[],tp=j.noteTypes||[];
   const add=(z,off)=>z&&(z.notes||[]).forEach(n=>a.push({t:Math.round(n.time),l:off+((n.id|0)%4),s:Math.round(n.sLen||0),k:n.type>0?tp[n.type-1]:undefined}));
   add(pl,0);add(op,4);setNotes(a);
-  x.cne={stage:j.stage,scrollSpeed:j.scrollSpeed};setEvents(evFromCne(j.events));
+  x.cne={stage:j.stage,scrollSpeed:j.scrollSpeed};setEvents(evFromCne(j.events,sl));
   if(pl&&pl.characters&&pl.characters[0])m.player1=pl.characters[0];
   if(op&&op.characters&&op.characters[0])m.player2=op.characters[0];
   if(gf&&gf.characters&&gf.characters[0])m.gfVersion=gf.characters[0];
