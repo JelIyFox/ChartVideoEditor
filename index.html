@@ -26,7 +26,7 @@ input[type=range]{flex:1;padding:0;min-width:80px}
 <div class="row">
 <input type="file" id="f" accept="video/*,audio/*" style="max-width:150px">
 <button id="pp">▶/❚❚</button>
-<button data-n="-0.05">−0.05</button><button data-n="0.05">+0.05</button><button data-g="-1">◀ шаг</button><button data-g="1">шаг ▶</button><button id="tg">⚙</button>
+<button data-n="-0.05">−0.05</button><button data-n="0.05">+0.05</button><button id="tg">⚙</button>
 <span id="tm">0.00</span>
 <select id="rt"><option>0.25</option><option>0.5</option><option selected>1</option><option>1.5</option></select>
 </div>
@@ -165,7 +165,6 @@ $('ed').onclick=()=>{const et=evTargets(true);if(!et.length){toast('Выбери
 const zlab=()=>{const z=ZL[zi];$('zl').textContent='Zoom '+(z>=1?z+'/1':'1/'+Math.round(1/z))};
 $('zi').onclick=()=>{zi=Math.min(ZL.length-1,zi+1);zlab()};
 $('zo').onclick=()=>{zi=Math.max(0,zi-1);zlab()};
-document.querySelectorAll('[data-g]').forEach(b=>b.onclick=()=>{const st=step();v.currentTime=Math.max(0,(Math.round(cur()/st)+ +b.dataset.g)*st)});
 function evFromPsych(a){const o=[];(a||[]).forEach(g=>(g[1]||[]).forEach(e=>o.push({t:Math.round(g[0]),name:String(e[0]),v1:evS(e[1]),v2:evS(e[2])})));return o}
 function evFromVs(a){return (a||[]).map(e=>{const w=e.v,o=w&&typeof w=='object'&&('value1' in w||'value2' in w);return{t:Math.round(e.t),name:String(e.e),v1:o?evS(w.value1):JSON.stringify(w==null?{}:w),v2:o?evS(w.value2):''}})}
 function evFromCne(a){return (a||[]).map(e=>({t:Math.round(e.time),name:String(e.name),v1:evS((e.params||[])[0]),v2:evS((e.params||[])[1]),p:e.params}))}
@@ -311,8 +310,8 @@ function draw(){
   if(n.s>0){x.fillStyle=col;x.globalAlpha=.6;x.fillRect(cx-5,y,10,sy);x.globalAlpha=1;x.fillRect(cx-8,y+sy-3,16,6)}
   x.fillStyle=col;const ins=selSet.has(n);x.strokeStyle=ins?'#ffe14d':n===sel?'#fff':'#000';x.lineWidth=(ins||n===sel)?3:2;
   x.beginPath();x.roundRect(cx-r,y-r*.7,r*2,r*1.4,5);x.fill();x.stroke();if(n.k){x.fillStyle='#000';x.font='bold 10px sans-serif';x.textAlign='center';x.fillText(abbr(n.k),cx,y+3);x.textAlign='left'}}
- x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.moveTo(0,PY);x.lineTo(W,PY);x.stroke();
- x.fillStyle='#b565ff';x.font='bold 11px sans-serif';x.fillText('EV',4,PY-8);x.fillText('BF',EW+4,PY-8);x.fillText('OPP',mx+4,PY-8);
+ x.strokeStyle='#fff';x.lineWidth=2;x.beginPath();x.moveTo(0,PY+oy);x.lineTo(W,PY+oy);x.stroke();
+ x.fillStyle='#b565ff';x.font='bold 11px sans-serif';x.fillText('EV',4,PY+oy-8);x.fillText('BF',EW+4,PY+oy-8);x.fillText('OPP',mx+4,PY+oy-8);
  $('tm').textContent=t.toFixed(3)+' с · бит '+(t*bpm()/60).toFixed(2);
  if(!drag&&document.activeElement!==$('sk'))$('sk').value=t;
  requestAnimationFrame(draw)}
