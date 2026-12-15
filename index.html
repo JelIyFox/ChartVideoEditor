@@ -128,7 +128,7 @@ $('dl').onclick=()=>{if(sel){notes.splice(notes.indexOf(sel),1);selSet.delete(se
 
 // --- типы нот, выделение, копирование ---
 const ntVal=()=>$('nt').value.trim()||undefined;
-const abbr=k=>String(k).split(/\s+/).map(w=>w[0]||'').join('').slice(0,3).toUpperCase();
+const abbr=k=>String(k).split(/[\s\-_]+/).map(w=>w[0]||'').join('').slice(0,3).toUpperCase();
 function refreshTypes(){const st=new Set(['GF Sing','Alt Animation','Hey!','Hurt Note','No Animation']);notes.forEach(n=>{if(n.k)st.add(n.k)});
  const sg=[...st].join('|');if(sg===window._tsg)return;window._tsg=sg;const d=$('ntl');d.innerHTML='';st.forEach(v=>{const o=document.createElement('option');o.value=v;d.appendChild(o)})}
 function selInfo(){$('sm').textContent='Выделение: '+(selMode?'вкл':'выкл')+(selSet.size+evSet.size?' ('+(selSet.size+evSet.size)+')':'')}
@@ -145,11 +145,11 @@ $('sc').onclick=()=>{selSet.clear();evSet.clear();marks={a:null,b:null};selInfo(
 $('cp').onclick=()=>{const tg=targets(),et=evTargets(false);if(!tg.length&&!et.length){toast('Нет выделенных нот и событий');return}
  const all=tg.map(n=>n.t).concat(et.map(e=>e.t));let base=Math.min.apply(null,all);
  if(marks.a!=null&&marks.b!=null){const lo=Math.min(marks.a,marks.b),hi=Math.max(marks.a,marks.b);if(all.every(z=>z>=lo&&z<=hi))base=lo}
- clip=tg.map(n=>({dt:n.t-base,l:n.l,s:n.s,k:n.k}));clipEv=et.map(e=>({dt:e.t-base,name:e.name,v1:e.v1,v2:e.v2,p:e.p,vs:e.vs}));
+ clip=tg.map(n=>({dt:n.t-base,l:n.l,s:n.s,k:n.k,p:n.p}));clipEv=et.map(e=>({dt:e.t-base,name:e.name,v1:e.v1,v2:e.v2,p:e.p,vs:e.vs}));
  toast('📋 Скопировано: нот '+clip.length+', событий '+clipEv.length)};
 $('ps').onclick=()=>{if(!clip.length&&!clipEv.length){toast('Буфер пуст');return}
  const base=snapMs(cur()),made=[],madeE=[];
- clip.forEach(c=>{const t=base+c.dt;if(t<0||notes.some(n=>n.l==c.l&&Math.abs(n.t-t)<2))return;const n={t:t,l:c.l,s:c.s};if(c.k)n.k=c.k;notes.push(n);made.push(n)});
+ clip.forEach(c=>{const t=base+c.dt;if(t<0||notes.some(n=>n.l==c.l&&Math.abs(n.t-t)<2))return;const n={t:t,l:c.l,s:c.s};if(c.k)n.k=c.k;if(c.p)n.p=c.p;notes.push(n);made.push(n)});
  clipEv.forEach(c=>{const t=base+c.dt;if(t<0||events.some(e=>e.name==c.name&&Math.abs(e.t-t)<2&&evS(e.v1)==evS(c.v1)&&evS(e.v2)==evS(c.v2)))return;const e={t:t,name:c.name,v1:c.v1,v2:c.v2};if(c.p)e.p=c.p;if(c.vs)e.vs=c.vs;events.push(e);madeE.push(e)});
  selSet.clear();evSet.clear();made.forEach(n=>selSet.add(n));madeE.forEach(e=>evSet.add(e));selInfo();save();toast('📌 Вставлено: нот '+made.length+', событий '+madeE.length)};
 $('sd').onclick=()=>{const tg=targets();tg.forEach(n=>n.l=(n.l+4)%8);if(tg.length){save();toast('⇄ Сторона изменена: '+tg.length)}};
@@ -158,7 +158,7 @@ $('dd').onclick=()=>{const tg=targets(),et=evTargets(false);if(!tg.length&&!et.l
  tg.forEach(n=>{notes.splice(notes.indexOf(n),1);selSet.delete(n)});et.forEach(e=>{events.splice(events.indexOf(e),1);evSet.delete(e)});
  sel=null;selEv=null;syncTs();selInfo();save();toast('🗑 Удалено: нот '+tg.length+', событий '+et.length)};
 $('at').onclick=()=>{const tg=targets();if(!tg.length){toast('Нет выделенных нот');return}const k=ntVal();
- tg.forEach(n=>{if(k)n.k=k;else delete n.k});save();toast(k?'Тип «'+k+'» применён: '+tg.length:'Тип убран: '+tg.length)};
+ tg.forEach(n=>{if(k)n.k=k;else delete n.k;delete n.p});save();toast(k?'Тип «'+k+'» применён: '+tg.length:'Тип убран: '+tg.length)};
 // --- события ---
 const EVP=['FocusCamera','Hey!','Set GF Speed','Add Camera Zoom','Play Animation','Camera Follow Pos','Alt Idle Animation','Screen Shake','Change Character','Change Scroll Speed','Set Property','Play Sound'];
 const evS=v=>v==null?'':String(v);
@@ -259,7 +259,7 @@ function chartJson(){const f=$('fm').value;return f=='vs'?vsJson():f=='cne'?cneJ
 const exX=()=>charts[curName].x||{},exM=()=>charts[curName].meta||{},srt=()=>[...notes].sort((a,b)=>a.t-b.t);
 function vsJson(){const x=exX().vs||{};
  const o={version:'2.0.0',scrollSpeed:x.scrollSpeed||{default:1.5},events:vsEv(),notes:{},generatedBy:'Chart Video Editor'};
- o.notes[diffName()]=srt().map(n=>{const a={t:n.t,d:n.l,l:n.s};if(n.k)a.k=n.k;return a});
+ o.notes[diffName()]=srt().map(noteToVs);
  return JSON.stringify(o,null,2)}
 function vsMetaJson(){const x=exX(),m=exM(),b=bpm(),dn=diffName();
  const o=x.vsMeta?JSON.parse(JSON.stringify(x.vsMeta)):{version:'2.2.4',songName:curName,artist:'Unknown',timeFormat:'ms',timeChanges:[{t:0,b:0,bpm:b,n:4,d:4,bt:[4,4,4,4]}],generatedBy:'Chart Video Editor',looped:false,playData:{songVariations:[],difficulties:[dn],characters:{player:m.player1||'bf',girlfriend:m.gfVersion||'gf',opponent:m.player2||'dad',instrumental:''},stage:'mainStage',noteStyle:'funkin',ratings:{},album:'',previewStart:0,previewEnd:15000}};
@@ -296,6 +296,17 @@ function kindOf(j){const s=j.song||j;
  if(s&&Array.isArray(s.notes)&&!(s.notes[0]&&s.notes[0].t!==undefined))return 'psych';
  if(s&&Array.isArray(s.events)&&!s.notes)return 'evf';
  return 'bad'}
+let sfxMap={'jumper-cover-':{kind:'jumper-cover-uniSuffix',param:'customSuffix'}};
+try{const q=JSON.parse(localStorage.getItem('sfx_kinds')||'null');if(q)Object.assign(sfxMap,q)}catch(e){}
+const sfxSave=()=>{try{localStorage.setItem('sfx_kinds',JSON.stringify(sfxMap))}catch(e){}};
+function noteFromVs(n){const o={t:Math.round(n.t),l:n.d|0,s:Math.round(n.l||0)};let k=n.k||undefined,pr=Array.isArray(n.p)?n.p:[];
+ if(k&&/uniSuffix$/i.test(k)){const pre=k.replace(/uniSuffix$/i,''),z=pr.find(q=>q&&/suffix/i.test(q.n));
+  if(z&&z.v!=null&&String(z.v)!==''){k=pre+z.v;sfxMap[pre]={kind:n.k,param:z.n};sfxSave();pr=pr.filter(q=>q!==z)}}
+ if(k)o.k=k;if(pr.length)o.p=pr;return o}
+function noteToVs(n){const a={t:n.t,d:n.l,l:n.s},pr=Array.isArray(n.p)?n.p:[];
+ if(n.k){for(const pre in sfxMap){const m=sfxMap[pre];if(n.k.length>pre.length&&n.k.indexOf(pre)==0&&n.k!==m.kind){a.k=m.kind;a.p=pr.concat([{n:m.param,v:n.k.slice(pre.length)}]);return a}}
+  a.k=n.k}
+ if(pr.length)a.p=pr;return a}
 function focusFromSections(s){let bp=+s.bpm||bpm(),t=0,last='';
  (s.notes||[]).forEach(sec=>{if(sec.changeBPM&&sec.bpm)bp=+sec.bpm;const c=sec.gfSection?2:sec.mustHitSection?0:1,fl=c==2&&!sec.mustHitSection?'opp':'',kk=c+fl;
   if(kk!==last){if(!(last===''&&c==0))events.push({t:Math.round(t),name:'FocusCamera',v1:String(c),v2:fl});last=kk}
@@ -308,7 +319,7 @@ function importAny(txt){
   (s.notes||[]).forEach(sec=>(sec.sectionNotes||[]).forEach(n=>{let l=n[1];if(l<0)return;if(!sec.mustHitSection)l=(l+4)%8;a.push({t:Math.round(n[0]),l:l%8,s:n[2]||0,k:(typeof n[3]=='string'&&n[3])?n[3]:undefined})}));
   setNotes(a);setEvents(evFromPsych(s.events));focusFromSections(s);const mm={...s};delete mm.notes;delete mm.events;c.meta=mm;res='Psych'}
  else if(k=='vs'){const keys=Object.keys(j.notes),dn=diffName(),key=keys.indexOf(dn)>=0?dn:keys.indexOf('normal')>=0?'normal':keys[0];
-  setNotes((j.notes[key]||[]).filter(n=>n.d>=0&&n.d<8).map(n=>({t:Math.round(n.t),l:n.d|0,s:Math.round(n.l||0),k:n.k||undefined})));
+  setNotes((j.notes[key]||[]).filter(n=>n.d>=0&&n.d<8).map(noteFromVs));
   x.vs={scrollSpeed:j.scrollSpeed};setEvents(evFromVs(j.events));
   $('df').value=key=='easy'?'-easy':key=='hard'?'-hard':'';
   res='V-Slice ('+key+(keys.length>1?', есть: '+keys.join('/'):'')+')'}
