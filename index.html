@@ -48,7 +48,7 @@ BPM <input type="number" id="bpm" value="150">
 <button data-s="-100">−100</button><button data-s="100">+100</button><button id="tc">до курсора</button><button id="dl">Удалить ноту</button>
 </div></div>
 <div class="row">Тип нот <input id="nt" list="ntl" placeholder="напр. GF Sing" style="width:130px"><datalist id="ntl"></datalist><button id="at">Применить к выделенным</button></div>
-<div class="row">Событие <input id="en" list="enl" placeholder="имя" style="width:110px"><datalist id="enl"></datalist><input id="e1" placeholder="value1" style="width:84px"><input id="e2" placeholder="value2" style="width:84px"><button id="ea">＋ В курсор</button><button id="eu">Изменить</button><button id="ed">Удалить</button><button id="oe">📂 События</button><input type="file" id="oef" hidden></div>
+<div class="row">Событие <button id="evp">◀</button><span id="evc">—</span><button id="evn">▶</button> <input id="en" list="enl" placeholder="имя" style="width:110px"><datalist id="enl"></datalist><input id="e1" placeholder="value1" style="width:84px"><input id="e2" placeholder="value2" style="width:84px"><button id="ea">＋ В курсор</button><button id="eu">Изменить</button><button id="ed">Удалить</button><button id="oe">📂 События</button><input type="file" id="oef" hidden></div>
 <div class="row"><button id="sm">Выделение: выкл</button><button id="ma">[ начало</button><button id="mb">] конец</button><button id="cp">Копия</button><button id="ps">Вставить</button><button id="sd">Сторона⇄</button><button id="dd">Удалить</button><button id="sc">Снять</button></div>
 <div id="io"><textarea id="ta" placeholder="Вставь JSON чарта и нажми Import"></textarea>
 <div class="row"><button id="ex">Export</button><button id="im">Import</button><button id="cl">Очистить чарт</button><button id="dc">Удалить чарт</button><button id="da">Очистить список чартов</button></div><div class="row"><button id="ba">Копия всех чартов</button><button id="br">Вернуть из копии</button></div></div>
@@ -163,15 +163,23 @@ $('at').onclick=()=>{const tg=targets();if(!tg.length){toast('Нет выдел�
 const EVP=['FocusCamera','Hey!','Set GF Speed','Add Camera Zoom','Play Animation','Camera Follow Pos','Alt Idle Animation','Screen Shake','Change Character','Change Scroll Speed','Set Property','Play Sound'];
 const evS=v=>v==null?'':String(v);
 function refreshEvents(){const st=new Set(EVP);events.forEach(e=>{if(e.name)st.add(e.name)});const sg=[...st].join('|');if(sg===window._esg)return;window._esg=sg;const d=$('enl');d.innerHTML='';st.forEach(n=>{const o=document.createElement('option');o.value=n;d.appendChild(o)})}
-function evPut(ms){ms=Math.max(0,ms);const nm=$('en').value.trim(),a=$('e1').value,b=$('e2').value;if(!nm){toast('Впиши имя события');return}
- const i=events.findIndex(e=>Math.abs(e.t-ms)<2&&e.name==nm&&evS(e.v1)==a&&evS(e.v2)==b);
- if(i>=0){events.splice(i,1);selEv=null}else{const e={t:ms,name:nm,v1:a,v2:b};events.push(e);selEv=e;lastKind='e'}save()}
+function evPut(ms){ms=Math.max(0,ms);const nm=$('en').value.trim();if(!nm){toast('Впиши имя события');return}
+ const e={t:ms,name:nm,v1:$('e1').value,v2:$('e2').value};events.push(e);selEv=e;lastKind='e';save();
+ const n=events.filter(z=>Math.abs(z.t-ms)<2).length;toast('Событие добавлено'+(n>1?' (в клетке: '+n+')':''))}
+function evStackOf(e){return e?events.filter(z=>Math.abs(z.t-e.t)<2):[]}
+function evMove(d){if(!selEv){toast('Выбери событие тапом по колонке EV');return}const st=evStackOf(selEv),i=st.indexOf(selEv);if(i<0)return;evSelect(st[(i+d+st.length)%st.length])}
+$('evp').onclick=()=>evMove(-1);$('evn').onclick=()=>evMove(1);
+let _evc='';function evUIFrame(){const st=evStackOf(selEv),tx=selEv&&st.indexOf(selEv)>=0?(st.indexOf(selEv)+1)+'/'+st.length:'—';if(tx!==_evc){_evc=tx;$('evc').textContent=tx}}
 function evSelect(e){selEv=e;lastKind='e';$('en').value=e.name;$('e1').value=evS(e.v1);$('e2').value=evS(e.v2)}
 function setEvents(a){events.length=0;a.forEach(e=>events.push(e));selEv=null;evSet.clear()}
 $('ea').onclick=()=>evPut(snapMs(cur()));
 $('eu').onclick=()=>{if(!selEv){toast('Выбери событие тапом по левой колонке');return}const nm=$('en').value.trim();if(!nm)return;
  selEv.name=nm;selEv.v1=$('e1').value;selEv.v2=$('e2').value;delete selEv.p;delete selEv.vs;save();toast('Событие изменено')};
-$('ed').onclick=()=>{const et=evTargets(true);if(!et.length){toast('Выбери событие тапом по левой колонке');return}et.forEach(e=>{events.splice(events.indexOf(e),1);evSet.delete(e)});selEv=null;selInfo();save();toast('🗑 Событий удалено: '+et.length)};
+$('ed').onclick=()=>{const et=evTargets(true);if(!et.length){toast('Выбери событие тапом по левой колонке');return}
+ const t0=et[0].t,i0=et.length==1?evStackOf(et[0]).indexOf(et[0]):0;
+ et.forEach(e=>{events.splice(events.indexOf(e),1);evSet.delete(e)});selEv=null;
+ if(et.length==1){const rest=events.filter(z=>Math.abs(z.t-t0)<2);if(rest.length)evSelect(rest[Math.min(Math.max(i0,0),rest.length-1)])}
+ selInfo();save();toast('🗑 Событий удалено: '+et.length)};
 const zlab=()=>{const z=ZL[zi];$('zl').textContent='Zoom '+(z>=1?z+'/1':'1/'+Math.round(1/z))};
 $('zi').onclick=()=>{zi=Math.min(ZL.length-1,zi+1);zlab()};
 $('zo').onclick=()=>{zi=Math.max(0,zi-1);zlab()};
@@ -232,7 +240,7 @@ c.onpointermove=e=>{if(!drag)return;const dy=e.clientY-drag.y;if(Math.abs(dy)>8)
  if(drag.m)seekTo(drag.t-dy/pps)};
 c.onpointerup=e=>{if(drag&&!drag.m){const r=c.getBoundingClientRect(),px=e.clientX-r.left,py=e.clientY-r.top;
  const t=cur(),oy=exact()?0:step()*pps/2;
- if(px<EW){const he=events.find(e=>Math.abs(PY+oy+(e.t/1000-t)*pps-py)<Math.max(14,oy));if(he){if(selMode){evSet.has(he)?evSet.delete(he):evSet.add(he);selInfo()}else evSelect(he)}else if(!selMode)evPut(exact()?Math.round(t*1000):tapMs(t+(py-PY)/pps));drag=null;return}
+ if(px<EW){const he=events.find(e=>Math.abs(PY+oy+(e.t/1000-t)*pps-py)<Math.max(14,oy));if(he){const st=events.filter(z=>Math.abs(z.t-he.t)<2);if(selMode){const all=st.every(z=>evSet.has(z));st.forEach(z=>all?evSet.delete(z):evSet.add(z));selInfo()}else{const i=st.indexOf(selEv);evSelect(i>=0?st[(i+1)%st.length]:st[0])}}else if(!selMode)evPut(exact()?Math.round(t*1000):tapMs(t+(py-PY)/pps));drag=null;return}
  const l=Math.max(0,Math.min(7,Math.floor((px-EW)/((W-EW)/8))));
  const hit=notes.find(n=>{if(n.l!=l)return false;const y=PY+oy+(n.t/1000-t)*pps;return py>=y-Math.max(16,oy)&&py<=y+Math.max(16,oy,n.s/1000*pps)});
  if(selMode){if(hit)toggleSel(hit)}
@@ -346,7 +354,7 @@ let lastTs=0,lastDraw=0,fcount=0;
 function draw(ts){ts=ts||performance.now();const gap=ts-lastTs;lastTs=ts;fcount++;
  if(fcount>3&&gap>1200&&!v.paused){v.pause();toast('⏸ Приложение подвисало — видео поставлено на паузу')}
  if(v.paused&&!drag&&seekT==null&&ts-lastDraw<90){requestAnimationFrame(draw);return}
- lastDraw=ts;
+ lastDraw=ts;evUIFrame();
  pps=40*ZL[zi]*bpm()/15;const t=cur(),lw=(W-EW)/8;x.fillStyle='#1b1824';x.fillRect(0,0,W,H);
  x.fillStyle='#16131e';x.fillRect(0,0,EW,H);for(let l=0;l<4;l++){x.fillStyle='#201c2b';x.fillRect(EW+l*lw,0,lw,H)}
  const st=step(),b=60/bpm(),t0=t-PY/pps,t1=t+(H-PY)/pps;
@@ -361,10 +369,13 @@ function draw(ts){ts=ts||performance.now();const gap=ts-lastTs;lastTs=ts;fcount+
  if(marks.a!=null||marks.b!=null){x.save();x.setLineDash([6,4]);x.lineWidth=2;
   [['a','['],['b',']']].forEach(z=>{if(marks[z[0]]==null)return;const y=PY+(marks[z[0]]/1000-t)*pps;x.strokeStyle='#ffe14d';x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();x.fillStyle='#ffe14d';x.font='bold 12px sans-serif';x.fillText(z[1],W-14,y-3)});
   if(marks.a!=null&&marks.b!=null){x.globalAlpha=.08;x.fillStyle='#ffe14d';const y1=PY+(marks.a/1000-t)*pps,y2=PY+(marks.b/1000-t)*pps;x.fillRect(0,Math.min(y1,y2),W,Math.abs(y2-y1));x.globalAlpha=1}x.restore()}
- for(const e of events){const y=PY+oy+(e.t/1000-t)*pps;if(y<-20||y>H+20)continue;const on=e===selEv||evSet.has(e);
-  x.strokeStyle=on?'#ffe14d':'rgba(181,101,255,.35)';x.lineWidth=on?2:1;x.beginPath();x.moveTo(EW,y);x.lineTo(W,y);x.stroke();
-  x.fillStyle=on?'#ffe14d':'#b565ff';x.beginPath();x.moveTo(6,y);x.lineTo(14,y-6);x.lineTo(22,y);x.lineTo(14,y+6);x.closePath();x.fill();
-  x.fillStyle='#fff';x.font='9px sans-serif';x.fillText(e.name.length>8?e.name.slice(0,7)+'…':e.name,2,y-8)}
+ {const gm=new Map();for(const e of events){const a=gm.get(e.t);if(a)a.push(e);else gm.set(e.t,[e])}
+  for(const g of gm.values()){const y=PY+oy+(g[0].t/1000-t)*pps;if(y<-24||y>H+24)continue;const rep=g.indexOf(selEv)>=0?selEv:g[0],on=g.some(z=>z===selEv||evSet.has(z)),mu=g.length>1;
+   x.strokeStyle=on?'#ffe14d':'rgba(181,101,255,.35)';x.lineWidth=on?2:1;x.beginPath();x.moveTo(EW,y);x.lineTo(W,y);x.stroke();
+   x.fillStyle=on?'#ffe14d':'#b565ff';
+   if(mu){x.globalAlpha=.55;x.beginPath();x.moveTo(10,y+3);x.lineTo(18,y-3);x.lineTo(26,y+3);x.lineTo(18,y+9);x.closePath();x.fill();x.globalAlpha=1}
+   x.beginPath();x.moveTo(6,y);x.lineTo(14,y-6);x.lineTo(22,y);x.lineTo(14,y+6);x.closePath();x.fill();
+   x.fillStyle='#fff';x.font='9px sans-serif';x.fillText((rep.name.length>(mu?6:8)?rep.name.slice(0,mu?5:7)+'…':rep.name)+(mu?' ×'+g.length:''),2,y-8)}}
  for(const n of notes){const y=PY+oy+(n.t/1000-t)*pps,sy=n.s/1000*pps;if(y>H+20||y+sy<-20)continue;
   const cx=EW+n.l*lw+lw/2,col=COL[n.l%4],r=Math.min(lw*.38,16);
   if(n.s>0){x.fillStyle=col;x.globalAlpha=.6;x.fillRect(cx-5,y,10,sy);x.globalAlpha=1;x.fillRect(cx-8,y+sy-3,16,6)}
