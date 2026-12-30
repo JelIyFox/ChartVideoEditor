@@ -47,6 +47,7 @@ BPM <input type="number" id="bpm" value="150">
 Хвост выбранной <input type="number" id="ts" value="0" step="50">
 <button data-s="-100">−100</button><button data-s="100">+100</button><button id="tc">до курсора</button><button id="dl">Удалить ноту</button>
 </div></div>
+<div class="row">📷 Камера <span id="cf">—</span><button id="cb">BF</button><button id="co">Оппонент</button><button id="cg">GF</button></div>
 <div class="row">Тип нот <input id="nt" list="ntl" placeholder="напр. GF Sing" style="width:130px"><datalist id="ntl"></datalist><button id="at">Применить к выделенным</button></div>
 <div class="row">Событие <button id="evp">◀</button><span id="evc">—</span><button id="evn">▶</button> <input id="en" list="enl" placeholder="имя" style="width:110px"><datalist id="enl"></datalist><input id="e1" placeholder="value1" style="width:84px"><input id="e2" placeholder="value2" style="width:84px"><button id="ea">＋ В курсор</button><button id="eu">Изменить</button><button id="ed">Удалить</button><button id="oe">📂 События</button><input type="file" id="oef" hidden></div>
 <div class="row"><button id="sm">Выделение: выкл</button><button id="ma">[ начало</button><button id="mb">] конец</button><button id="cp">Копия</button><button id="ps">Вставить</button><button id="sd">Сторона⇄</button><button id="dd">Удалить</button><button id="sc">Снять</button></div>
@@ -228,6 +229,25 @@ function loadEvents(txt,ask){const ev=parseEvents(JSON.parse(txt));if(!ev)throw 
 $('oe').onclick=()=>$('oef').click();
 $('oef').onchange=()=>{const f=$('oef').files[0];if(!f)return;const fr=new FileReader();
  fr.onload=()=>{try{toast('📥 События загружены: '+loadEvents(fr.result,true))}catch(e){alert('В файле не найдено событий')}};fr.readAsText(f);$('oef').value=''};
+// --- камера по секциям ---
+const FCOL=['#4aa8ff','#d34fb0','#35c46a'],FNAME=['BF','OPP','GF'],secLen=()=>4*60000/bpm();
+function fList(){return events.filter(e=>e.name=='FocusCamera').sort((a,b)=>a.t-b.t)}
+function fInfo(fe,i){const ms=i*secLen()+secLen()/2;let r=null;for(let k=0;k<fe.length;k++){if(fe[k].t<=ms)r=fe[k];else break}const c=r?(+r.v1||0):0;return{c:c,o:!!(r&&c==2&&r.v2=='opp')}}
+function setSecFocus(i,c){const sl=secLen(),a=Math.round(i*sl),mid=i*sl+sl/2,nb=fInfo(fList(),i+1);
+ for(let k=events.length-1;k>=0;k--){const e=events[k];if(e.name=='FocusCamera'&&e.t>=a-1&&e.t<=mid)events.splice(k,1)}
+ events.push({t:a,name:'FocusCamera',v1:String(c),v2:''});
+ const na=fInfo(fList(),i+1);
+ if(na.c!==nb.c||na.o!==nb.o)events.push({t:Math.round((i+1)*sl),name:'FocusCamera',v1:String(nb.c),v2:nb.o?'opp':''})}
+function tidyFocus(){let pc=0,po=false;const rm=[];
+ fList().forEach(e=>{const c=+e.v1||0,o=c==2&&e.v2=='opp';if(c===pc&&o===po&&!e.fp&&!e.vs&&!e.p)rm.push(e);pc=c;po=o});
+ rm.forEach(e=>events.splice(events.indexOf(e),1))}
+function setFocusUI(c){const sl=secLen();let i0,i1;
+ if(marks.a!=null&&marks.b!=null){i0=Math.floor(Math.min(marks.a,marks.b)/sl);i1=Math.floor(Math.max(marks.a,marks.b)/sl)}
+ else i0=i1=Math.floor((cur()*1000+0.5)/sl);
+ for(let i=i0;i<=i1;i++)setSecFocus(i,c);tidyFocus();selEv=null;save();
+ toast('📷 Камера: '+FNAME[c]+(i1>i0?' (секции '+i0+'–'+i1+')':' (секция '+i0+')'))}
+$('cb').onclick=()=>setFocusUI(0);$('co').onclick=()=>setFocusUI(1);$('cg').onclick=()=>setFocusUI(2);
+let _cf='';function cfFrame(){const i=Math.floor((cur()*1000+0.5)/secLen()),f=fInfo(fList(),i),tx='§'+i+' · '+FNAME[f.c];if(tx!==_cf){_cf=tx;$('cf').textContent=tx}}
 // --- controls ---
 const setMedia=f=>{if(window._mu)URL.revokeObjectURL(window._mu);window._mu=URL.createObjectURL(f);v.src=window._mu;v.muted=false};
 $('f').onchange=e=>{const f=e.target.files[0];if(!f)return;setMedia(f);toast('🎬 Видео: '+f.name)};
@@ -403,7 +423,7 @@ let lastTs=0,lastDraw=0,fcount=0;
 function draw(ts){ts=ts||performance.now();const gap=ts-lastTs;lastTs=ts;fcount++;
  if(fcount>3&&gap>1200&&!v.paused){v.pause();toast('⏸ Приложение подвисало — видео поставлено на паузу')}
  if(v.paused&&!drag&&seekT==null&&ts-lastDraw<90){requestAnimationFrame(draw);return}
- lastDraw=ts;evUIFrame();
+ lastDraw=ts;evUIFrame();cfFrame();
  pps=40*ZL[zi]*bpm()/15;const t=cur(),lw=(W-EW)/8;x.fillStyle='#1b1824';x.fillRect(0,0,W,H);
  x.fillStyle='#16131e';x.fillRect(0,0,EW,H);for(let l=0;l<4;l++){x.fillStyle='#201c2b';x.fillRect(EW+l*lw,0,lw,H)}
  const st=step(),b=60/bpm(),t0=t-PY/pps,t1=t+(H-PY)/pps;
@@ -414,7 +434,10 @@ function draw(ts){ts=ts||performance.now();const gap=ts-lastTs;lastTs=ts;fcount+
  for(let kb=Math.max(0,Math.floor((t0+off)/b)-1);kb*b-off<=t1;kb++){const s=kb*b-off,y=PY+(s-t)*pps,ms=kb%4==0;
   x.strokeStyle=ms?'#9a90c0':'#5a5470';x.lineWidth=ms?2:1;x.beginPath();x.moveTo(EW,y);x.lineTo(W,y);x.stroke();
   x.fillStyle='#7d759a';x.font='10px sans-serif';x.fillText((ms?'§'+(kb/4)+' ':'')+(kb*b).toFixed(2),EW+2,y-2)}
- x.strokeStyle='#8a82a8';x.lineWidth=2;const mx=EW+4*lw;x.beginPath();x.moveTo(mx,0);x.lineTo(mx,H);x.stroke();
+ x.strokeStyle='#8a82a8';x.lineWidth=2;{const fe2=fList(),sl2=4*b;for(let si=Math.max(0,Math.floor(t0/sl2));si*sl2<=t1;si++){const f=fInfo(fe2,si),y0=PY+(si*sl2-t)*pps,hh=sl2*pps;
+  x.fillStyle=FCOL[f.c];x.globalAlpha=.9;x.fillRect(EW,y0,5,Math.max(1,hh-1));x.globalAlpha=1;
+  if(hh>26){x.font='bold 9px sans-serif';x.fillText(FNAME[f.c],EW+8,y0+22)}}}
+ const mx=EW+4*lw;x.beginPath();x.moveTo(mx,0);x.lineTo(mx,H);x.stroke();
  if(marks.a!=null||marks.b!=null){x.save();x.setLineDash([6,4]);x.lineWidth=2;
   [['a','['],['b',']']].forEach(z=>{if(marks[z[0]]==null)return;const y=PY+(marks[z[0]]/1000-t)*pps;x.strokeStyle='#ffe14d';x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();x.fillStyle='#ffe14d';x.font='bold 12px sans-serif';x.fillText(z[1],W-14,y-3)});
   if(marks.a!=null&&marks.b!=null){x.globalAlpha=.08;x.fillStyle='#ffe14d';const y1=PY+(marks.a/1000-t)*pps,y2=PY+(marks.b/1000-t)*pps;x.fillRect(0,Math.min(y1,y2),W,Math.abs(y2-y1));x.globalAlpha=1}x.restore()}
