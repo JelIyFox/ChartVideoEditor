@@ -34,7 +34,7 @@ input[type=range]{flex:1;padding:0;min-width:80px}
 <div id="pn"><div class="row">
 Чарт <select id="cs" style="max-width:110px"></select><button id="dx">🗑</button>
 <input id="nm" style="width:100px" placeholder="название">
-<button id="nw">Новый</button><button id="op">Открыть чарт</button><input type="file" id="of" hidden><button id="sv">Сохранить</button><select id="fm"><option value="psych">Psych 0.7.3</option><option value="vs">V-Slice</option><option value="cne">Codename</option></select><select id="df"><option value="">normal</option><option value="-easy">easy</option><option value="-hard">hard</option></select><select id="es"><option value="1">события: events.json</option><option value="0">события: в чарте</option></select><button id="sf">В Download</button><span id="st"></span>
+<button id="nw">Новый</button><button id="op">Открыть чарт</button><input type="file" id="of" hidden multiple><button id="sv">Сохранить</button><select id="fm"><option value="psych">Psych 0.7.3</option><option value="vs">V-Slice</option><option value="cne">Codename</option><option value="fps">FPS Plus</option></select><select id="df"><option value="">normal</option><option value="-easy">easy</option><option value="-hard">hard</option></select><select id="es"><option value="1">события: events.json</option><option value="0">события: в чарте</option></select><button id="sf">В Download</button><span id="st"></span>
 </div>
 <div class="row">
 Шаг <select id="sn"><option value="0">Точно</option><option value="0.05">0.05 с</option><option value="q4">4th</option><option value="q8">8th</option><option value="q12">12th</option><option value="q16">16th</option><option value="q20">20th</option><option value="q24">24th</option><option value="q32">32nd</option><option value="q48">48th</option><option value="q64">64th</option><option value="q96">96th</option><option value="q192">192nd</option></select>
@@ -93,16 +93,23 @@ $('nw').onclick=()=>{save();let i=Object.keys(charts).length+1;while(charts['cha
 $('sv').onclick=()=>{save();toast('✅ Чарт сохранён в приложении')};
 function toast(m){const t=$('tt');t.textContent=m;t.classList.add('on');clearTimeout(window._tt);window._tt=setTimeout(()=>t.classList.remove('on'),2500)}
 $('op').onclick=()=>$('of').click();
-$('of').onchange=()=>{const f=$('of').files[0];if(!f)return;const fr=new FileReader();
- fr.onload=()=>{let j;try{j=JSON.parse(fr.result)}catch(e){alert('Это не JSON чарта');return}
-  const k=kindOf(j),prev=curName;
-  if(k=='vsm'||k=='cnem'||k=='evf'){try{toast('📥 Импорт: '+importAny(fr.result))}catch(e){alert('Ошибка файла')}return}
-  let nm=(j.song&&typeof j.song=='object'&&j.song.song)||(typeof j.song=='string'&&j.song)||f.name.replace(/(-chart)?\.json$/i,'');
-  save();let n=String(nm),i=2;while(charts[n])n=nm+' '+i++;
-  curName=n;charts[n]={bpm:150,notes:[]};apply();
-  try{toast('📂 Открыт: '+n+' — '+importAny(fr.result))}
-  catch(e){delete charts[n];curName=prev;apply();alert(e=='v1'?'Формат Psych 1.0.x не поддерживается':e=='bad'?'Неизвестный формат чарта':'Ошибка файла')}};
- fr.readAsText(f);$('of').value=''};
+function readF(f){return new Promise(res=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>res(null);fr.readAsText(f)})}
+async function openFiles(fs){const items=[];
+ for(const f of fs){const t=await readF(f);let j=null;try{j=JSON.parse(t)}catch(e){}if(j&&typeof j=='object')items.push({f:f,t:t,j:j,k:kindOf(j)})}
+ if(!items.length){alert('Это не JSON чарта');return}
+ const CH=['psych','vs','cne','fps'];items.sort((a,b)=>(CH.indexOf(b.k)>=0?1:0)-(CH.indexOf(a.k)>=0?1:0));
+ const msgs=[];
+ for(const it of items){try{
+  if(CH.indexOf(it.k)>=0){const prev=curName,j=it.j;
+   const nm=(j.song&&typeof j.song=='object'&&j.song.song)||(typeof j.song=='string'&&j.song)||(j.meta&&j.meta.song)||it.f.name.replace(/(-chart)?\.json$/i,'');
+   save();let n=String(nm),i=2;while(charts[n])n=nm+' '+i++;
+   curName=n;charts[n]={bpm:150,notes:[]};apply();
+   const dm=/-(easy|hard|normal)\.json$/i.exec(it.f.name);if(dm)$('df').value=dm[1].toLowerCase()=='normal'?'':'-'+dm[1].toLowerCase();
+   try{msgs.push(n+': '+importAny(it.t))}catch(e){delete charts[n];curName=prev;apply();throw e}}
+  else msgs.push(importAny(it.t))
+ }catch(e){alert(e=='v1'?'Формат Psych 1.0.x не поддерживается':e=='bad'?'Неизвестный формат файла '+it.f.name:'Ошибка файла '+it.f.name)}}
+ if(msgs.length)toast('📂 '+msgs.join('; '))}
+$('of').onchange=()=>{const fs=[...$('of').files];$('of').value='';if(fs.length)openFiles(fs)};
 $('dc').onclick=()=>{if(!confirm('Удалить чарт «'+curName+'»?'))return;delete charts[curName];curName=Object.keys(charts)[0]||'chart1';if(!charts[curName])charts[curName]={bpm:150,notes:[]};apply();save()};
 $('bpm').onchange=save;
 $('dx').onclick=()=>$('dc').onclick();
@@ -128,7 +135,7 @@ $('dl').onclick=()=>{if(sel){notes.splice(notes.indexOf(sel),1);selSet.delete(se
 
 // --- типы нот, выделение, копирование ---
 const ntVal=()=>$('nt').value.trim()||undefined;
-const abbr=k=>String(k).split(/[\s\-_]+/).map(w=>w[0]||'').join('').slice(0,3).toUpperCase();
+const abbr=k=>String(k).split(/[\s\-_;]+/).map(w=>w[0]||'').join('').slice(0,3).toUpperCase();
 function refreshTypes(){const st=new Set(['GF Sing','Alt Animation','Hey!','Hurt Note','No Animation']);notes.forEach(n=>{if(n.k)st.add(n.k)});
  const sg=[...st].join('|');if(sg===window._tsg)return;window._tsg=sg;const d=$('ntl');d.innerHTML='';st.forEach(v=>{const o=document.createElement('option');o.value=v;d.appendChild(o)})}
 function selInfo(){$('sm').textContent='Выделение: '+(selMode?'вкл':'выкл')+(selSet.size+evSet.size?' ('+(selSet.size+evSet.size)+')':'')}
@@ -145,12 +152,12 @@ $('sc').onclick=()=>{selSet.clear();evSet.clear();marks={a:null,b:null};selInfo(
 $('cp').onclick=()=>{const tg=targets(),et=evTargets(false);if(!tg.length&&!et.length){toast('Нет выделенных нот и событий');return}
  const all=tg.map(n=>n.t).concat(et.map(e=>e.t));let base=Math.min.apply(null,all);
  if(marks.a!=null&&marks.b!=null){const lo=Math.min(marks.a,marks.b),hi=Math.max(marks.a,marks.b);if(all.every(z=>z>=lo&&z<=hi))base=lo}
- clip=tg.map(n=>({dt:n.t-base,l:n.l,s:n.s,k:n.k,p:n.p}));clipEv=et.map(e=>({dt:e.t-base,name:e.name,v1:e.v1,v2:e.v2,p:e.p,vs:e.vs}));
+ clip=tg.map(n=>({dt:n.t-base,l:n.l,s:n.s,k:n.k,p:n.p}));clipEv=et.map(e=>({dt:e.t-base,name:e.name,v1:e.v1,v2:e.v2,p:e.p,vs:e.vs,fp:e.fp}));
  toast('📋 Скопировано: нот '+clip.length+', событий '+clipEv.length)};
 $('ps').onclick=()=>{if(!clip.length&&!clipEv.length){toast('Буфер пуст');return}
  const base=snapMs(cur()),made=[],madeE=[];
  clip.forEach(c=>{const t=base+c.dt;if(t<0||notes.some(n=>n.l==c.l&&Math.abs(n.t-t)<2))return;const n={t:t,l:c.l,s:c.s};if(c.k)n.k=c.k;if(c.p)n.p=c.p;notes.push(n);made.push(n)});
- clipEv.forEach(c=>{const t=base+c.dt;if(t<0||events.some(e=>e.name==c.name&&Math.abs(e.t-t)<2&&evS(e.v1)==evS(c.v1)&&evS(e.v2)==evS(c.v2)))return;const e={t:t,name:c.name,v1:c.v1,v2:c.v2};if(c.p)e.p=c.p;if(c.vs)e.vs=c.vs;events.push(e);madeE.push(e)});
+ clipEv.forEach(c=>{const t=base+c.dt;if(t<0||events.some(e=>e.name==c.name&&Math.abs(e.t-t)<2&&evS(e.v1)==evS(c.v1)&&evS(e.v2)==evS(c.v2)))return;const e={t:t,name:c.name,v1:c.v1,v2:c.v2};if(c.p)e.p=c.p;if(c.vs)e.vs=c.vs;if(c.fp)e.fp=c.fp;events.push(e);madeE.push(e)});
  selSet.clear();evSet.clear();made.forEach(n=>selSet.add(n));madeE.forEach(e=>evSet.add(e));selInfo();save();toast('📌 Вставлено: нот '+made.length+', событий '+madeE.length)};
 $('sd').onclick=()=>{const tg=targets();tg.forEach(n=>n.l=(n.l+4)%8);if(tg.length){save();toast('⇄ Сторона изменена: '+tg.length)}};
 $('dd').onclick=()=>{const tg=targets(),et=evTargets(false);if(!tg.length&&!et.length)return;
@@ -174,7 +181,7 @@ function evSelect(e){selEv=e;lastKind='e';$('en').value=e.name;$('e1').value=evS
 function setEvents(a){events.length=0;a.forEach(e=>events.push(e));selEv=null;evSet.clear()}
 $('ea').onclick=()=>evPut(snapMs(cur()));
 $('eu').onclick=()=>{if(!selEv){toast('Выбери событие тапом по левой колонке');return}const nm=$('en').value.trim();if(!nm)return;
- selEv.name=nm;selEv.v1=$('e1').value;selEv.v2=$('e2').value;delete selEv.p;delete selEv.vs;save();toast('Событие изменено')};
+ selEv.name=nm;selEv.v1=$('e1').value;selEv.v2=$('e2').value;delete selEv.p;delete selEv.vs;delete selEv.fp;save();toast('Событие изменено')};
 $('ed').onclick=()=>{const et=evTargets(true);if(!et.length){toast('Выбери событие тапом по левой колонке');return}
  const t0=et[0].t,i0=et.length==1?evStackOf(et[0]).indexOf(et[0]):0;
  et.forEach(e=>{events.splice(events.indexOf(e),1);evSet.delete(e)});selEv=null;
@@ -263,7 +270,34 @@ function psychJson(noEv){const b=bpm(),sl=4*60000/b,ns=[...notes].sort((a,b)=>a.
  return JSON.stringify({song:o},null,'\t')}
 $('ex').onclick=()=>{$('ta').value=chartJson();$('ta').select();try{document.execCommand('copy')}catch(e){}};
 function diffName(){const v=$('df').value;return v?v.slice(1):'normal'}
-function chartJson(){const f=$('fm').value;return f=='vs'?vsJson():f=='cne'?cneJson():psychJson()}
+function fpDur(t,bp){t=String(t==null?'':t);const q=/^(-?[\d.]+)(ms|b|s)?$/.exec(t);if(!q)return 0;const v=+q[1];return q[2]=='b'?v*60/bp:q[2]=='s'?v:q[2]=='ms'?v/1000:v*15/bp}
+function evFromFpsOne(e){const p=String(e.tag).split(';'),n=p[0],a=p.slice(1),o={t:Math.round(e.time),fp:{tag:e.tag,lane:e.lane,time:e.time}},ch={bf:0,dad:1,gf:2};
+ const mk=(name,v1,v2)=>Object.assign(o,{name:name,v1:evS(v1),v2:evS(v2)});
+ if(n=='camFocus'&&a[0] in ch)return mk('FocusCamera',ch[a[0]],'');
+ if(n=='camZoom'&&a.length)return mk('Set Property','defaultCamZoom',a[0]);
+ if(n=='playAnim'&&a.length>=2)return mk('Play Animation',a[1],a[0]);
+ if(n=='scrollSpeedMultiplier'&&a.length)return mk('Change Scroll Speed',a[0],Math.round(fpDur(a[1],bpm())*1000)/1000);
+ return mk(n,a[0]===undefined?'':a[0],a.slice(1).join(';'))}
+function fpsEv(){const ln={};return [...events].sort((a,b)=>a.t-b.t).map(e=>{
+ if(e.fp&&e.fp.tag!=null)return{tag:e.fp.tag,lane:e.fp.lane==null?0:e.fp.lane,time:(e.fp.time!=null&&Math.round(e.fp.time)==e.t)?e.fp.time:e.t};
+ const a=evS(e.v1),b=evS(e.v2),num=z=>z===''||isNaN(z)?0:+z,n=e.name;let tag;
+ if(n=='FocusCamera')tag='camFocus;'+(['bf','dad','gf'][num(a)]||'bf')+';0;0';
+ else if(n=='Set Property'&&a=='defaultCamZoom')tag='camZoom;'+(b===''?1:b)+';0';
+ else if(n=='Play Animation')tag='playAnim;'+({boyfriend:'bf',dad:'dad',girlfriend:'gf'}[vsTarget(b)])+';'+a+';true';
+ else if(n=='Change Scroll Speed')tag='scrollSpeedMultiplier;'+(a===''?1:a)+';'+num(b)+'s;linearIn;all';
+ else tag=n+(a!==''||b!==''?';'+a:'')+(b!==''?';'+b:'');
+ ln[e.t]=(ln[e.t]==null?-1:ln[e.t])+1;return{tag:tag,lane:ln[e.t]%4,time:e.t}})}
+function fpLen(sm){const v=sm/(15000/bpm()),r=Math.round(v);return Math.abs(v-r)<0.02?r:Math.round(v*100)/100}
+function fpsChartJson(){const m=exM(),b=bpm(),old=(exX().fps||{}).meta||{};
+ const mt={stage:m.stage||'stage',speaker:m.gfVersion||'gf',opponent:m.player2||'dad',format:'fpsplus_1',bpm:JSON.parse(JSON.stringify(old.bpm&&old.bpm.length?old.bpm:[{bpm:b,time:0}])),player:m.player1||'bf',scroll:m.speed||2,song:curName};
+ mt.bpm[0].bpm=b;for(const k in old)if(!(k in mt))mt[k]=old[k];
+ const tm=n=>n.tf!=null&&Math.round(n.tf)===n.t?n.tf:n.t;
+ return JSON.stringify({notes:srt().map(n=>({length:fpLen(n.s),tag:n.k||'',direction:n.l%4,player:n.l<4,time:tm(n)})),meta:mt},null,'\t')}
+function fpsEventsJson(){return JSON.stringify({events:fpsEv(),meta:{format:'fpsplus_1'}},null,'\t')}
+function fpsMetaJson(){return JSON.stringify((exX().fps||{}).song||{name:curName,artist:'',album:'',difficulties:[1,2,3],difficultySet:'standard',mixName:'Original',pauseMusic:''},null,'\t')}
+function fpsFiles(d,dn){const f=exX().fps||{},a=[[d+'chart-'+dn+'.json',fpsChartJson()],[d+'events.json',fpsEventsJson()],[d+'meta.json',fpsMetaJson()]];
+ if(f.scripts)a.push([d+'scripts.json',JSON.stringify(f.scripts,null,'\t')]);if(f.cutscene)a.push([d+'cutscene.json',JSON.stringify(f.cutscene,null,'\t')]);return a}
+function chartJson(){const f=$('fm').value;return f=='fps'?fpsChartJson():f=='vs'?vsJson():f=='cne'?cneJson():psychJson()}
 const exX=()=>charts[curName].x||{},exM=()=>charts[curName].meta||{},srt=()=>[...notes].sort((a,b)=>a.t-b.t);
 function vsJson(){const x=exX().vs||{};
  const o={version:'2.0.0',scrollSpeed:x.scrollSpeed||{default:1.5},events:vsEv(),notes:{},generatedBy:'Chart Video Editor'};
@@ -288,7 +322,7 @@ function cneMetaJson(){const x=exX().cneMeta||{},m=exM(),dn=diffName();
  return JSON.stringify(o,null,4)}
 function evJson(){return JSON.stringify({song:{events:psEv()}},null,'\t')}
 function toFile(manual){const base=curName.replace(/[\\\/:*?"<>|]+/g,'_'),d=base+'/',f=$('fm').value,dn=diffName(),sep=f=='psych'&&$('es').value=='1';
- const files=f=='vs'?[[d+base+'-chart.json',vsJson()],[d+base+'-metadata.json',vsMetaJson()]]:f=='cne'?[[d+base+'-'+dn+'.json',cneJson()],[d+base+'-meta.json',cneMetaJson()]]:[[d+base+$('df').value+'.json',psychJson(sep)]];
+ const files=f=='fps'?fpsFiles(d,dn):f=='vs'?[[d+base+'-chart.json',vsJson()],[d+base+'-metadata.json',vsMetaJson()]]:f=='cne'?[[d+base+'-'+dn+'.json',cneJson()],[d+base+'-meta.json',cneMetaJson()]]:[[d+base+$('df').value+'.json',psychJson(sep)]];
  if(sep)files.push([d+'events.json',evJson()]);
  if(window.Android&&Android.save){let bad='',dir='';const ok=[];files.forEach(a=>{const r=String(Android.save(a[0],a[1]));if(r.indexOf('ERR')==0)bad=r;else{ok.push(a[0].split('/').pop());dir=r.replace(/[^\/]*$/,'')}});
   $('st').textContent=bad?'⚠ '+bad:'📁 '+dir+ok.join(', ');
@@ -299,6 +333,12 @@ function kindOf(j){const s=j.song||j;
  if(j.codenameChart)return 'cne';
  if(j.timeChanges&&j.playData)return 'vsm';
  if(j.notes&&!Array.isArray(j.notes)&&typeof j.notes=='object')return j.version?'vs':'v1';
+ if(j.meta&&/fpsplus/i.test(String(j.meta.format||''))){if(Array.isArray(j.notes))return 'fps';if(Array.isArray(j.events))return 'fpse'}
+ if(Array.isArray(j.notes)&&j.notes[0]&&j.notes[0].direction!==undefined&&j.notes[0].player!==undefined)return 'fps';
+ if(!j.song&&Array.isArray(j.events)&&j.events[0]&&j.events[0].tag!==undefined)return 'fpse';
+ if(j.difficultySet!==undefined)return 'fpsm';
+ if(Array.isArray(j.scripts))return 'fpss';
+ if(j.startCutscene!==undefined||j.endCutscene!==undefined)return 'fpsx';
  if(!j.song&&!j.notes&&j.name!=null&&j.bpm!=null)return 'cnem';
  if(j.format)return 'v1';
  if(s&&Array.isArray(s.notes)&&!(s.notes[0]&&s.notes[0].t!==undefined))return 'psych';
@@ -342,9 +382,18 @@ function importAny(txt){
   res='Codename'+(sk?' (пропущено доп. стрим-лайнов: '+sk+')':'')}
  else if(k=='vsm'){const tc=(j.timeChanges||[])[0];if(tc&&tc.bpm)$('bpm').value=tc.bpm;x.vsMeta=j;const ch=(j.playData||{}).characters||{};
   if(ch.player)m.player1=ch.player;if(ch.opponent)m.player2=ch.opponent;if(ch.girlfriend)m.gfVersion=ch.girlfriend;res='метаданные V-Slice'}
+ else if(k=='fps'){const mt=j.meta||{},bp=+(mt.bpm&&mt.bpm[0]&&mt.bpm[0].bpm)||bpm(),st=15000/bp;$('bpm').value=bp;
+  setNotes(j.notes.map(n=>{const o={t:Math.round(n.time),l:(n.direction|0)%4+(n.player?0:4),s:Math.round((n.length||0)*st)};if(n.time%1)o.tf=n.time;if(n.tag)o.k=String(n.tag);return o}));
+  x.fps=Object.assign(x.fps||{},{meta:mt});
+  if(mt.player)m.player1=mt.player;if(mt.opponent)m.player2=mt.opponent;if(mt.speaker)m.gfVersion=mt.speaker;if(mt.stage)m.stage=mt.stage;if(mt.scroll)m.speed=mt.scroll;
+  res='FPS Plus'+(mt.bpm&&mt.bpm.length>1?' (смен BPM: '+mt.bpm.length+', учтён первый)':'')}
+ else if(k=='fpse'){setEvents((j.events||[]).map(evFromFpsOne));res='события FPS Plus: '+events.length}
+ else if(k=='fpsm'){x.fps=Object.assign(x.fps||{},{song:j});res='meta.json'}
+ else if(k=='fpss'){x.fps=Object.assign(x.fps||{},{scripts:j});res='scripts.json'}
+ else if(k=='fpsx'){x.fps=Object.assign(x.fps||{},{cutscene:j});res='cutscene.json'}
  else if(k=='evf'){setEvents(parseEvents(j)||[]);res='события: '+events.length}
  else if(k=='cnem'){$('bpm').value=j.bpm;x.cneMeta=j;if(j.needsVoices!=null)m.needsVoices=j.needsVoices;res='метаданные Codename'}
- if(k=='psych'||k=='vs'||k=='cne')$('fm').value=k=='psych'?'psych':k;
+ if(/^(psych|vs|cne|fps|fpse|fpsm|fpss|fpsx)$/.test(k))$('fm').value=k.slice(0,3)=='fps'?'fps':k;
  syncTs();save();return res}
 $('im').onclick=()=>{try{toast('📥 Импорт: '+importAny($('ta').value))}catch(e){alert(e=='v1'?'Формат Psych 1.0.x не поддерживается. Нужен чарт 0.7.3 или ниже, V-Slice или Codename.':e=='bad'?'Неизвестный формат чарта':'Ошибка JSON')}};
 function resize(){const d=devicePixelRatio||1;W=c.clientWidth;H=c.clientHeight;c.width=W*d;c.height=H*d;x.setTransform(d,0,0,d,0,0)}
